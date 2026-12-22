@@ -1,0 +1,14 @@
+{
+  "timeout_sec": 15,
+  "refresh_sec": 600,
+  "refresh_intraday_min_sec": 300,
+  "refresh_intraday_max_sec": 600,
+  "refresh_closed_min_sec": 600,
+  "refresh_closed_max_sec": 1800,
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "xueqiu_cookie": "",
+  "eastmoney_app_id": "appId01",
+  "eastmoney_global_id": "786e4c21-70dc-435a-93bb-38",
+  "eastmoney_zt_ut": "7eea3edcaed734bea9cbfc24409ed989",
+  "request_interval_sec": 0.35
+}

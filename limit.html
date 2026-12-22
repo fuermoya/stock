@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>A股涨停实时监控</title>
+  <style>
+  :root{
+    --bg:#f4f6fa;
+    --bg2:#eef2f8;
+    --panel:#ffffff;
+    --panel2:#f8fafd;
+    --line:#e2e8f0;
+    --line2:#eef2f7;
+    --txt:#16203a;
+    --muted:#5b6a80;
+    --muted2:#95a1b3;
+    --red:#e02f3f;
+    --red-soft:#f4737f;
+    --gold:#bf7a00;
+    --green:#0f9d6e;
+    --blue:#2f6fd0;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(1200px 500px at 15% -10%, rgba(224,47,63,.05), transparent 60%),
+      radial-gradient(900px 420px at 85% -5%, rgba(47,111,208,.06), transparent 60%),
+      var(--bg);
+    color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:14px;
+    -webkit-font-smoothing:antialiased;
+    display:flex;
+    flex-direction:column;
+    min-height:100vh;
+  }
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+
+  .topbar{
+    position:sticky;top:0;z-index:30;
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:13px 22px;
+    background:rgba(255,255,255,.88);
+    backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex;align-items:center;gap:11px;min-width:0}
+  .logo{
+    width:9px;height:22px;border-radius:3px;flex:none;
+    background:linear-gradient(180deg,#ef3546,#c11f36);
+    box-shadow:0 2px 10px rgba(224,47,63,.35);
+  }
+  .brand h1{font-size:16px;font-weight:600;letter-spacing:.4px;white-space:nowrap}
+  .brand .sub{font-size:11.5px;color:var(--muted2);letter-spacing:1.2px;text-transform:uppercase;white-space:nowrap}
+  .pagenav{display:flex;gap:6px;margin-left:8px}
+  .pagenav a{
+    padding:6px 11px;border-radius:8px;font-size:12.5px;text-decoration:none;
+    color:var(--muted);border:1px solid var(--line);background:var(--panel);white-space:nowrap;
+  }
+  .pagenav a:hover{border-color:#cbd6e4;color:var(--txt)}
+  .pagenav a.on{background:rgba(224,47,63,.08);border-color:rgba(224,47,63,.30);color:#c62836;font-weight:600}
+
+  .tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end}
+  .date-wrap{
+    display:flex;align-items:center;gap:7px;
+    background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    padding:5px 10px;
+  }
+  .date-wrap .lbl{font-size:12px;color:var(--muted);white-space:nowrap}
+  input[type="date"]{
+    background:transparent;border:none;outline:none;color:var(--txt);
+    font-size:13px;font-family:inherit;color-scheme:light;cursor:pointer;width:126px;
+  }
+  .btn{
+    display:inline-flex;align-items:center;gap:6px;
+    background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    color:var(--txt);font-size:13px;font-family:inherit;
+    padding:7px 13px;cursor:pointer;transition:.16s;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel2);border-color:#cbd6e4}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:rgba(224,47,63,.08);border-color:rgba(224,47,63,.30);color:#c62836}
+  .btn.primary:hover{background:rgba(224,47,63,.14)}
+  .btn:disabled{opacity:.6;cursor:default}
+  .spin{display:inline-block;width:12px;height:12px;border:1.6px solid rgba(0,0,0,.12);border-top-color:var(--red);border-radius:50%;animation:sp .7s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  main{flex:1;width:100%;max-width:1680px;margin:0 auto;padding:16px 22px 26px}
+
+  .statusbar{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:9px 14px;margin-bottom:14px;
+    background:linear-gradient(90deg,rgba(224,47,63,.05),rgba(47,111,208,.05));
+    border:1px solid var(--line);border-radius:var(--radius);
+    font-size:12.5px;color:var(--muted);
+  }
+  .statusbar .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);flex:none}
+  .statusbar .dot.off{background:var(--muted2);box-shadow:none}
+  .statusbar .dot.live{animation:pulse 1.8s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.32}}
+  .statusbar .sep{width:1px;height:12px;background:var(--line);flex:none}
+  .statusbar b{color:#2b3547;font-weight:500}
+  .statusbar .warn{color:var(--gold)}
+  .spacer{flex:1}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:10px;margin-bottom:15px}
+  .stat{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:12px 14px;position:relative;overflow:hidden;
+    min-height:78px;
+  }
+  .stat::after{content:"";position:absolute;left:0;top:0;width:2px;height:100%;background:var(--red);opacity:.7}
+  .stat.b::after{background:var(--blue)}
+  .stat.g::after{background:var(--gold)}
+  .stat .k{display:block;font-size:11.5px;color:var(--muted);margin-bottom:6px;letter-spacing:.3px}
+  .stat .v{display:block;font-size:21px;font-weight:600;line-height:1.1;letter-spacing:.5px}
+  .stat .v small{font-size:11.5px;font-weight:400;color:var(--muted);margin-left:3px}
+  .stat .v.red{color:var(--red)}
+  .stat .v.gold{color:var(--gold)}
+  .stat .v.blue{color:#2f6fd0}
+  .stat.wide{min-width:178px}
+  .stat.breadth{min-width:186px}
+  .stat.breadth .v{font-size:16px;letter-spacing:0}
+  .stat.breadth .v-wrap{gap:3px}
+  .stat.breadth .v-wrap .divider{font-size:11px}
+  .stat.board{min-width:196px;cursor:help}
+  .stat.board .v{font-size:15px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stat[data-tip]{cursor:help}
+  .stat[data-tip]:hover{border-color:#c6d4e6;box-shadow:0 3px 12px rgba(30,60,110,.07)}
+  .stat .v-wrap{display:flex;align-items:baseline;gap:6px}
+  .stat .v-wrap .divider{color:#c3ccd9;font-size:15px;font-weight:400}
+  .stat .v.green{color:var(--green)}
+  .stat .v.flat{color:#8a94a6}
+  .stat .v.weak{color:#e0677a}
+  .stat .s{display:block;font-size:11px;color:var(--muted2);margin-top:5px;letter-spacing:.2px}
+
+  .filterbar{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+  .search{
+    display:flex;align-items:center;gap:7px;
+    background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    padding:6px 11px;min-width:210px;
+  }
+  .search input{
+    background:transparent;border:none;outline:none;color:var(--txt);
+    font-size:13px;font-family:inherit;width:100%;
+  }
+  .search input::placeholder{color:var(--muted2)}
+  .search .ic{color:var(--muted2);font-size:12px}
+  .chipbtn{
+    background:transparent;border:1px solid var(--line);border-radius:20px;
+    color:var(--muted);font-size:12px;font-family:inherit;padding:5px 12px;cursor:pointer;transition:.16s;
+  }
+  .chipbtn:hover{color:var(--txt);border-color:#cbd6e4}
+  .chipbtn.on{background:rgba(191,122,0,.08);border-color:rgba(191,122,0,.30);color:var(--gold)}
+
+  .tablewrap{
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    overflow:auto;max-height:calc(100vh - 300px);min-height:260px;
+  }
+  table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
+  thead th{
+    position:sticky;top:0;z-index:2;
+    background:#f3f6fa;
+    font-size:12px;font-weight:500;color:var(--muted);
+    text-align:left;white-space:nowrap;
+    padding:11px 13px;
+    border-bottom:1px solid var(--line);
+    cursor:pointer;user-select:none;transition:.14s;
+  }
+  thead th:hover{color:var(--txt);background:#eaf0f8}
+  thead th.r{text-align:right}
+  thead th .arw{display:inline-block;margin-left:4px;font-size:10px;color:var(--muted2);width:8px}
+  thead th.sorted .arw{color:var(--red)}
+  thead th.sorted{color:#1b2740}
+
+  tbody td{padding:9px 13px;border-bottom:1px solid var(--line2);vertical-align:middle;white-space:nowrap}
+  tbody tr{transition:background .12s}
+  tbody tr:hover{background:rgba(16,32,64,.028)}
+  tbody tr:last-child td{border-bottom:none}
+
+  .c-code a{
+    color:#4b6a92;text-decoration:none;font-size:12.5px;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:.3px;
+    border-bottom:1px dashed transparent;transition:.14s;
+  }
+  .c-code a:hover{color:var(--blue);border-bottom-color:var(--blue)}
+  .c-name{display:flex;align-items:center;gap:7px}
+  .c-name .nm{font-size:13.5px;font-weight:500;color:#16203a}
+  .badge{
+    display:inline-flex;align-items:center;
+    font-size:10.5px;padding:1px 5px;border-radius:4px;line-height:1.5;font-weight:500;
+    background:rgba(191,122,0,.09);color:var(--gold);border:1px solid rgba(191,122,0,.24);
+  }
+  .badge.first{background:#f2f5f9;color:var(--muted2);border-color:var(--line)}
+  .badge.zha{background:rgba(15,157,110,.09);color:var(--green);border-color:rgba(15,157,110,.24)}
+
+  .c-pct{text-align:right;color:var(--red);font-weight:600;font-size:14px}
+  .c-mv{text-align:right}
+  .c-mv .main{display:block;color:#24304a;font-size:13px}
+  .c-mv .sub{display:block;color:var(--muted2);font-size:11px;margin-top:1px}
+
+  .sector{
+    display:inline-block;font-size:11.5px;line-height:1.7;
+    padding:1px 9px;border-radius:4px;
+    background:rgba(47,111,208,.07);color:#2f6fd0;border:1px solid rgba(47,111,208,.20);
+  }
+  .sector.none{background:#f3f5f9;color:var(--muted2);border-color:var(--line)}
+  td.reason-cell{max-width:236px}
+  td.reason-cell .sector{max-width:236px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+  td.reason-cell.has-tip{cursor:help}
+
+  .tip{
+    position:fixed;z-index:99;max-width:380px;display:none;
+    background:#ffffff;border:1px solid #d9e2ee;border-radius:9px;
+    padding:9px 12px;font-size:12.5px;line-height:1.85;color:#2b3547;
+    box-shadow:0 12px 34px rgba(20,40,80,.16);
+    pointer-events:none;white-space:normal;
+  }
+  .tip.wide{max-width:460px}
+  .tip .grp{margin-bottom:7px}
+  .tip .grp:last-child{margin-bottom:0}
+  .tip .gh{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted2);margin-bottom:3px}
+  .tip .gh .dot{width:6px;height:6px;border-radius:50%;flex:none}
+  .tip .gh .dot.up{background:var(--red)}
+  .tip .gh .dot.dn{background:var(--green)}
+  .tip .names{display:flex;flex-wrap:wrap;gap:4px 6px}
+  .tip .names span{
+    display:inline-block;font-size:12px;line-height:1.7;padding:0 6px;border-radius:4px;
+    background:#f4f7fb;border:1px solid #e6ecf5;color:#2b3547;
+  }
+  .tip .names span.up{color:#c62836;background:#fdf2f3;border-color:#f7dee0}
+  .tip .names span.dn{color:#0b7d59;background:#effaf5;border-color:#d8f0e6}
+  .tip .brow{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:1px 0}
+  .tip .brow .bn{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px}
+  .tip .brow .bc{color:#c62836;font-weight:600;min-width:26px;text-align:right}
+  .tip .brow .bar{flex:none;width:70px;height:5px;border-radius:3px;background:#eef2f8;overflow:hidden}
+  .tip .brow .bar i{display:block;height:100%;background:linear-gradient(90deg,#f4776f,#e02f3f);border-radius:3px}
+  .tip .th{display:block;font-size:11.5px;color:var(--muted2);margin-bottom:5px;letter-spacing:.3px}
+  .tip .row{display:flex;justify-content:space-between;gap:16px}
+  .tip .row .up{color:#d3242f}
+  .tip .row .dn{color:var(--green)}
+  .tip .fo{display:block;font-size:11px;color:var(--muted2);margin-top:6px;padding-top:5px;border-top:1px solid #eef2f7}
+  .tip .zrow{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:1.5px 0}
+  .tip .zrow .zn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
+  .tip .zrow .zc{font-size:11px;color:var(--muted2);min-width:34px;text-align:right}
+  .tip .zrow .zv{min-width:62px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+  .tip .zrow .zv.up{color:#d3242f}
+  .tip .zrow .zv.dn{color:var(--green)}
+  .tip .zrow .zv .up{color:#d3242f}
+  .tip .zrow .zv .dn{color:var(--green)}
+  .tip .zrow .bar{flex:none;height:5px;border-radius:3px;background:#eef2f8;overflow:hidden}
+  .tip .zrow .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#f4776f,#e02f3f)}
+  .tip .zrow .bar.dn i{background:linear-gradient(90deg,#4fc59a,#0e9a6d)}
+  .tip .zrow .bar.flat i{background:linear-gradient(90deg,#c3ccd9,#98a4b5)}
+
+  .c-time{color:#5b6a80;font-size:12.5px;letter-spacing:.2px}
+  .c-time.reopen{color:var(--gold)}
+  .c-fund{text-align:right}
+  .c-fund .main{display:block;color:#c62836;font-size:13.5px;font-weight:600}
+  .c-fund .sub{display:block;color:var(--muted2);font-size:11px;margin-top:1px}
+
+  .empty{padding:56px 20px;text-align:center;color:var(--muted2);font-size:13.5px;line-height:2;display:none}
+  .empty .big{font-size:15px;color:var(--muted);display:block;margin-bottom:6px}
+  .empty .reload{margin-top:14px}
+
+  footer{
+    margin-top:14px;padding-top:12px;border-top:1px solid var(--line2);
+    font-size:11.5px;color:var(--muted2);line-height:1.9;
+  }
+  footer b{color:var(--muted);font-weight:500}
+
+  @media (max-width:900px){
+    .topbar{padding:11px 14px;flex-wrap:wrap}
+    main{padding:12px 12px 20px}
+    .brand .sub{display:none}
+    .tablewrap{max-height:calc(100vh - 260px)}
+    .col-sub{display:none}
+    thead th,tbody td{padding:8px 9px}
+  }
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo"></span>
+    <h1>A股涨停实时监控</h1>
+    <span class="sub">Limit-Up Monitor</span>
+    <nav class="pagenav">
+      <a href="index.html">人气榜</a>
+      <a class="on" href="limit.html">涨停监控</a>
+    </nav>
+  </div>
+  <div class="tools">
+    <div class="date-wrap">
+      <span class="lbl">日期</span>
+      <input type="date" id="datePicker">
+    </div>
+    <button class="btn" id="exportBtn" title="导出当前列表为 CSV">导出 CSV</button>
+    <button class="btn primary" id="refreshBtn"><span id="refreshIcon"></span><span>刷新</span></button>
+  </div>
+</header>
+
+<main>
+  <section class="statusbar">
+    <span class="dot" id="liveDot"></span>
+    <span id="liveText">正在读取本地数据…</span>
+    <span class="sep"></span>
+    <span>数据日期 <b id="dataDate">—</b></span>
+    <span class="sep"></span>
+    <span>更新于 <b id="updTime">—</b></span>
+    <span class="sep"></span>
+    <span id="nextText">—</span>
+    <span class="spacer"></span>
+    <span class="warn" id="noteText"></span>
+  </section>
+
+  <section class="stats">
+    <div class="stat wide" id="countCard" data-tip="count"><span class="k">涨跌停家数</span>
+      <span class="v-wrap">
+        <span class="v red" id="sCount">—<small>只</small></span>
+        <span class="divider">/</span>
+        <span class="v green" id="sDCount">—<small>只</small></span>
+      </span>
+      <span class="s" id="sCountSub">红为涨停 / 绿为跌停</span>
+    </div>
+    <div class="stat g" id="rateCard" data-tip="rate"><span class="k">封板率</span><span class="v" id="sRate">—</span><span class="s" id="sRateSub">—</span></div>
+    <div class="stat g" id="lianCard" data-tip="lian"><span class="k">连板家数 / 最高</span>
+      <span class="v-wrap">
+        <span class="v gold" id="sLian">—<small>只</small></span>
+        <span class="divider">/</span>
+        <span class="v gold" id="sMax">—<small>板</small></span>
+      </span>
+      <span class="s" id="sLianSub">悬停看梯队</span>
+    </div>
+    <div class="stat wide breadth" id="breadthCard" data-tip="breadth"><span class="k">涨跌家数（只）</span>
+      <span class="v-wrap">
+        <span class="v red" id="sUp">—</span>
+        <span class="divider">/</span>
+        <span class="v flat" id="sFlat">—</span>
+        <span class="divider">/</span>
+        <span class="v green" id="sDown">—</span>
+      </span>
+      <span class="s" id="sBreadthSub">上涨 / 平盘 / 下跌</span>
+    </div>
+    <div class="stat b" id="yiziCard" data-tip="yizi"><span class="k">一字板</span><span class="v blue" id="sYizi">—<small>只</small></span></div>
+    <div class="stat b" id="zhaCard" data-tip="zha"><span class="k">炸板家数</span><span class="v blue" id="sZha">—<small>只</small></span></div>
+    <div class="stat" id="fundCard" data-tip="fund"><span class="k">封单总额</span><span class="v red" id="sFund">—</span></div>
+    <div class="stat board" id="boardCard" data-tip="board"><span class="k">板块涨停</span><span class="v blue" id="sBoard">—</span><span class="s" id="sBoardSub">悬停看全部</span></div>
+  </section>
+
+  <section class="filterbar">
+    <div class="search">
+      <span class="ic">⌕</span>
+      <input type="text" id="kw" placeholder="搜索代码 / 名称 / 板块">
+    </div>
+    <button class="chipbtn" id="onlyLian">仅看连板</button>
+    <button class="chipbtn" id="onlyOneWord">仅看一字板</button>
+    <span class="spacer"></span>
+    <span id="countText" style="font-size:12px;color:var(--muted2)">—</span>
+  </section>
+
+  <section class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th data-key="code"><span>股票代码</span><span class="arw"></span></th>
+          <th data-key="name"><span>名称</span><span class="arw"></span></th>
+          <th data-key="zdp" class="r"><span>涨幅</span><span class="arw"></span></th>
+          <th data-key="tshare" class="r"><span>市值</span><span class="arw"></span></th>
+          <th data-key="reason"><span>涨停原因</span><span class="arw"></span></th>
+          <th data-key="fbt"><span>首次涨停时间</span><span class="arw"></span></th>
+          <th data-key="lbt" class="sorted"><span>最后封板时间</span><span class="arw">↓</span></th>
+          <th data-key="fund" class="r"><span>封单金额</span><span class="arw"></span></th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="empty" id="empty"></div>
+  </section>
+
+  <footer>
+    字段说明：市值＝总市值，副行为流通市值；涨停原因取个股所属概念板块中当日涨幅最高的 3 个，悬停可查看全部所属板块及板块涨幅；首次涨停时间＝当日首次触及涨停时间，最后封板时间＝当日最后一次封死涨停时间（与首次不一致表示盘中曾开板）；封单金额＝收盘/当前时点买一涨停价封单资金，副行为封单占流通市值比例。
+    封板率＝涨停家数 ÷（涨停家数＋炸板家数），炸板家数指当日曾涨停后打开、收盘未封住的家数；≥70% 显示为绿色，50%–70% 金色，低于 50% 标红弱显。
+    涨跌停家数：左侧红色为当日涨停家数，右侧绿色为跌停家数，取自东方财富涨停板、跌停板行情。
+    连板家数 / 最高：左侧为连板（2 板及以上）家数，右侧为最高连板高度；悬停可看最高板个股与完整连板梯队。
+    涨跌家数：红色上涨家数 / 灰色平盘家数 / 绿色下跌家数，由沪深两市全部 A 股（含创业板、科创板）的涨跌幅分布统计得出。
+    数据来源：东方财富涨停板行情公开接口。本页默认读取同目录 <b>limit.json</b>，由 <b>fetch_limit.py</b> 生成，并按天覆盖写入 <b>history/YYYY-MM-DD/limit.json</b>。切换到历史日期时，只读取对应日期的本地历史快照。数据仅供参考，不构成投资建议。
+  </footer>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+const API = 'https://push2ex.eastmoney.com/getTopicZTPool';
+const API_ZB = 'https://push2ex.eastmoney.com/getTopicZBPool';
+const API_DT = 'https://push2ex.eastmoney.com/getTopicDTPool';
+const API_ZDFB = 'https://push2ex.eastmoney.com/getTopicZDFenBu';
+const CONCEPT_API = 'https://push2.eastmoney.com/api/qt/slist/get';
+const UT  = '7eea3edcaed734bea9cbfc24409ed989';
+const PAGE_SIZE = 300;
+const DATA_FILE = 'limit.json';
+const REFRESH_MS = 5 * 60 * 1000;
+
+const STATE = {
+  rows: [],
+  viewDate: '',
+  pickDate: '',
+  isToday: true,
+  pickToday: true,
+  sortKey: 'lbt',
+  sortDir: -1,
+  kw: '',
+  onlyLian: false,
+  onlyOneWord: false,
+  loading: false,
+  zhaCount: null,
+  zhaList: [],
+  breadth: null,
+  dtCount: null,
+  dtList: [],
+  boardStat: [],
+  generated: '',
+  source: 'local',
+  nextAt: 0,
+  snapshotDate: ''
+};
+
+const SECTOR_FIX = {
+  '旅游及景':'旅游及景区','汽车零部':'汽车零部件','非金属材':'非金属材料','电子化学':'电子化学品',
+  '摩托车及':'摩托车及其他','计算机设':'计算机设备','自动化设':'自动化设备','电机Ⅱ':'电机','电机Ⅲ':'电机',
+  '中药Ⅱ':'中药','炼化及贸':'炼化及贸易','特钢Ⅱ':'特钢','游戏Ⅱ':'游戏','贸易Ⅱ':'贸易','证券Ⅱ':'证券',
+  '保险Ⅱ':'保险','房地产服':'房地产服务','房地产开':'房地产开发','燃气Ⅱ':'燃气','计算机应':'计算机应用',
+  '互联网服':'互联网服务','综合Ⅱ':'综合'
+};
+
+const NOISE_TAGS = new Set([
+  '昨日涨停','昨日连板','昨日涨停_含一字','昨日连板_含一字','昨日触板','昨日涨停_含一字板',
+  '近期新高','近期新低','最近多板','百元股','低价股','次新股','新股与次新股',
+  '融资融券','深股通','沪股通','标准普尔','MSCI中国','富时罗素','标普道琼斯A股',
+  '机构重仓','基金重仓','QFII重仓','社保重仓','养老金','信托重仓','券商重仓',
+  '转债标的','破净股','AB股','AH股','B股','GDR','创业板综','深成500','上证50',
+  '上证180','上证380','中证500','沪深300','央视50','中证1000','深证100R',
+  '预盈预增','预亏预减','股权激励','高送转','送转预期','深圳特区','昨日连板_含一字板',
+  '破增发价股','连续亏损','基金增仓','基金减仓','题材股','东方财富热股','百日新高',
+  '证金持股','QFII持股','养老金持股','券商持股','保险持股','中央汇金持股',
+  '高市净率','低市净率','高市盈率','低市盈率','高股息'
+]);
+
+const $ = id => document.getElementById(id);
+function pad(n){ return String(n).padStart(2,'0'); }
+function fmtDate(d){ return d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()); }
+function todayStr(){ return fmtDate(new Date()); }
+function prettyDate(s){
+  if(!s || s.length!==8) return '—';
+  return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8);
+}
+function nowTime(){
+  const d = new Date();
+  return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+}
+function fmtTime(v){
+  if(v === null || v === undefined || v === '') return '—';
+  const s = String(v).padStart(6,'0');
+  if(s.length > 6) return s;
+  return s.slice(0,2)+':'+s.slice(2,4)+':'+s.slice(4,6);
+}
+function fmtMoney(v){
+  if(v === null || v === undefined || isNaN(v)) return '—';
+  const n = Number(v);
+  if(Math.abs(n) >= 1e8) return (n/1e8).toFixed(2)+'亿';
+  if(Math.abs(n) >= 1e4) return (n/1e4).toFixed(0)+'万';
+  return n.toFixed(0);
+}
+function fmtMV(v){
+  if(!v) return '—';
+  const n = Number(v);
+  if(n >= 1e12) return (n/1e12).toFixed(2)+'万亿';
+  return (n/1e8).toFixed(1)+'亿';
+}
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+    {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]
+  ));
+}
+function isTradingTime(){
+  const d = new Date();
+  const w = d.getDay();
+  if(w === 0 || w === 6) return false;
+  const m = d.getHours()*60 + d.getMinutes();
+  return m >= 9*60+15 && m <= 15*60+5;
+}
+function isNoise(name){
+  return !name || NOISE_TAGS.has(name) || /^昨日/.test(name) || /板块$/.test(name);
+}
+
+async function fetchJSON(url, timeout){
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), timeout || 9000);
+  try{
+    const res = await fetch(url, { cache:'no-store', signal: ctrl.signal });
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(to);
+  }
+}
+
+async function fetchPool(ds){
+  const url = API + '?ut=' + UT + '&dpt=wz.ztzt&Pageindex=0&pagesize=' + PAGE_SIZE
+    + '&sort=fbt%3Aasc&date=' + ds + '&_=' + Date.now();
+  const j = await fetchJSON(url, 9000);
+  if(!j || !j.data) return null;
+  return j.data;
+}
+async function fetchZhaPool(ds){
+  const url = API_ZB + '?ut=' + UT + '&dpt=wz.ztzt&Pageindex=0&pagesize=300&sort=zdp%3Adesc&date=' + ds + '&_=' + Date.now();
+  try{
+    const j = await fetchJSON(url, 9000);
+    if(!j || !j.data) return null;
+    const pool = j.data.pool || [];
+    return {
+      count: Number(j.data.tc || pool.length),
+      list: pool.map(it => ({
+        name: it.n || '', code: it.c || '', zdp: Number(it.zdp || 0),
+        zbc: Number(it.zbc || 0), fbt: it.fbt || '', lbt: it.lbt || ''
+      }))
+    };
+  }catch(e){ return null; }
+}
+async function fetchDtPool(ds){
+  const url = API_DT + '?ut=' + UT + '&dpt=wz.ztzt&Pageindex=0&pagesize=200&sort=fund%3Aasc&date=' + ds + '&_=' + Date.now();
+  try{
+    const j = await fetchJSON(url, 9000);
+    if(!j || !j.data) return null;
+    const pool = j.data.pool || [];
+    return {
+      count: Number(j.data.tc || pool.length),
+      list: pool.map(it => ({ name: it.n || '', code: it.c || '', zdp: Number(it.zdp || 0) }))
+    };
+  }catch(e){ return null; }
+}
+function parseFenbu(j){
+  const fb = (j && j.data && j.data.fenbu) || [];
+  if(!fb.length) return null;
+  let up = 0, flat = 0, down = 0;
+  const bands = [
+    { label: '≥+9%', dir: 1, keys: [10, 11] },
+    { label: '5~9%', dir: 1, keys: [7, 8, 9] },
+    { label: '3~5%', dir: 1, keys: [4, 5, 6] },
+    { label: '0~3%', dir: 1, keys: [1, 2, 3] },
+    { label: '平盘', dir: 0, keys: [0] },
+    { label: '0~-3%', dir: -1, keys: [-1, -2, -3] },
+    { label: '-3~-5%', dir: -1, keys: [-4, -5] },
+    { label: '-5~-9%', dir: -1, keys: [-6, -7, -8, -9] },
+    { label: '≤-9%', dir: -1, keys: [-10, -11] }
+  ].map(b => ({ label: b.label, dir: b.dir, count: 0, keys: b.keys }));
+  fb.forEach(item => {
+    const keys = Object.keys(item);
+    if(!keys.length) return;
+    const ratio = Number(keys[0]);
+    const n = Number(item[keys[0]]) || 0;
+    if(ratio > 0) up += n;
+    else if(ratio < 0) down += n;
+    else flat += n;
+    const band = bands.find(b => b.keys.indexOf(ratio) > -1);
+    if(band) band.count += n;
+  });
+  return {
+    up: up, flat: flat, down: down, total: up + flat + down,
+    bands: bands.map(b => ({ label: b.label, dir: b.dir, count: b.count }))
+  };
+}
+async function fetchBreadth(ds){
+  const url = API_ZDFB + '?ut=' + UT + '&dpt=wz.ztzt&date=' + ds + '&_=' + Date.now();
+  try{ return parseFenbu(await fetchJSON(url, 9000)); }
+  catch(e){ return null; }
+}
+async function fetchConcepts(code, m){
+  const url = CONCEPT_API + '?spt=3&fltt=1&invt=2&fields=f12,f13,f14,f3&secid='
+    + (m === 1 ? 1 : 0) + '.' + code + '&pn=1&pz=40&po=1&fid=f3&_=' + Date.now();
+  try{
+    const j = await fetchJSON(url, 8000);
+    const diff = j && j.data && j.data.diff;
+    if(!diff) return null;
+    const arr = Object.keys(diff).map(k => diff[k])
+      .map(b => ({ n: String(b.f14 || ''), p: Number(b.f3 || 0) / 100 }))
+      .filter(b => !isNoise(b.n));
+    arr.sort((a, b) => b.p - a.p);
+    return arr;
+  }catch(e){ return null; }
+}
+
+function applyReason(row, boxes){
+  boxes = (boxes || []).filter(b => !isNoise(b.n));
+  row.concepts = boxes;
+  if(!boxes.length) return;
+  const top = boxes.slice(0, 3).map(b => b.n);
+  const more = boxes.length > 3 ? ' 等' + boxes.length + '个' : '';
+  row.reason = top.join(' · ') + more;
+}
+
+function hydrateReasons(){
+  const todo = STATE.rows.filter(r => !(r.concepts && r.concepts.length));
+  let idx = 0;
+  async function worker(){
+    while(idx < todo.length){
+      const r = todo[idx++];
+      const boxes = await fetchConcepts(r.code, r.m);
+      if(boxes && boxes.length){
+        applyReason(r, boxes);
+        const td = document.querySelector('td.reason-cell[data-code="' + r.code + '"]');
+        if(td){
+          td.innerHTML = '<span class="sector">' + esc(r.reason) + '</span>';
+          td.classList.add('has-tip');
+        }
+      }
+    }
+  }
+  worker();
+}
+
+function normalizeLocal(p){
+  const concepts = Array.isArray(p.concepts) ? p.concepts : [];
+  return {
+    code: p.code || '',
+    name: p.name || '',
+    m: p.m === 1 ? 1 : 0,
+    zdp: Number(p.zdp || 0),
+    tshare: Number(p.tshare || 0),
+    ltsz: Number(p.ltsz || 0),
+    industry: p.industry || '—',
+    reason: p.reason || p.industry || '—',
+    fbt: p.fbt,
+    lbt: p.lbt,
+    fund: Number(p.fund || 0),
+    lbc: Number(p.lbc || 0),
+    highDays: p.high_days || p.highDays || (p.lbc > 1 ? p.lbc + '连板' : '首板'),
+    zbc: Number(p.zbc || 0),
+    isOneWord: !!p.is_one_word || !!p.isOneWord,
+    reopen: !!p.reopen,
+    concepts: concepts
+  };
+}
+function normalizeRemote(p){
+  const sectorRaw = p.hybk || '';
+  const sector = SECTOR_FIX[sectorRaw] || sectorRaw;
+  const lbc = p.lbc || 0;
+  const zttj = p.zttj || {};
+  const highDays = (zttj.days && zttj.ct) ? (zttj.days + '天' + zttj.ct + '板') : (lbc > 1 ? lbc + '连板' : '首板');
+  const fbt = p.fbt || null;
+  const lbt = p.lbt || null;
+  const zbc = p.zbc || 0;
+  return {
+    code: p.c || '',
+    name: p.n || '',
+    m: (p.m === 1 ? 1 : 0),
+    zdp: Number(p.zdp || 0),
+    tshare: Number(p.tshare || 0),
+    ltsz: Number(p.ltsz || 0),
+    industry: sector || '—',
+    reason: sector || '—',
+    fbt: fbt,
+    lbt: lbt,
+    fund: Number(p.fund || 0),
+    lbc: lbc,
+    highDays: highDays,
+    zbc: zbc,
+    isOneWord: (fbt !== null && Number(fbt) <= 92500 && zbc === 0),
+    reopen: (fbt !== null && lbt !== null && Number(lbt) > Number(fbt)) || zbc > 0,
+    concepts: []
+  };
+}
+
+function positionTip(e){
+  const tip = $('tip');
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 16, y = e.clientY + 14;
+  if(x + w > window.innerWidth - 12) x = e.clientX - w - 16;
+  if(y + h > window.innerHeight - 12) y = window.innerHeight - h - 12;
+  tip.style.left = Math.max(8, x) + 'px';
+  tip.style.top = Math.max(8, y) + 'px';
+}
+function hideTip(){ $('tip').style.display = 'none'; }
+
+function bindTip(){
+  const wrap = document.querySelector('.tablewrap');
+  const tip = $('tip');
+  const statsWrap = document.querySelector('.stats');
+  statsWrap.addEventListener('mouseover', e => {
+    const card = e.target.closest ? e.target.closest('[data-tip]') : null;
+    if(!card) return;
+    const buildMap = {
+      count: buildCountTip, rate: buildRateTip, board: buildBoardTip, lian: buildLianTip,
+      breadth: buildBreadthTip, yizi: buildYiziTip, zha: buildZhaTip, fund: buildFundTip
+    };
+    const fn = buildMap[card.dataset.tip];
+    const html = fn ? fn() : '';
+    if(!html) return;
+    tip.className = 'tip wide';
+    tip.innerHTML = html;
+    tip.style.display = 'block';
+    positionTip(e);
+  });
+  statsWrap.addEventListener('mousemove', e => {
+    if(tip.style.display === 'block' && e.target.closest('[data-tip]')) positionTip(e);
+  });
+  statsWrap.addEventListener('mouseout', e => {
+    if(e.target.closest && e.target.closest('[data-tip]')) hideTip();
+  });
+  wrap.addEventListener('mouseover', e => {
+    const td = e.target.closest ? e.target.closest('td.reason-cell') : null;
+    if(!td){ return; }
+    const row = STATE.rows.find(r => r.code === td.dataset.code);
+    const boxes = row && row.concepts;
+    if(!boxes || !boxes.length){ return; }
+    let html = '<span class="th">涨停相关板块 · 按今日板块涨幅排序</span>';
+    boxes.forEach(b => {
+      html += '<div class="row"><span>' + esc(b.n) + '</span><span class="'
+        + (b.p >= 0 ? 'up' : 'dn') + '">'
+        + (b.p >= 0 ? '+' : '') + Number(b.p).toFixed(2) + '%</span></div>';
+    });
+    if(boxes.length > 3) html += '<span class="fo">界面仅显示涨幅最高的 3 个板块</span>';
+    tip.className = 'tip';
+    tip.innerHTML = html;
+    tip.style.display = 'block';
+    positionTip(e);
+  });
+  wrap.addEventListener('mousemove', e => {
+    if(tip.style.display === 'block') positionTip(e);
+  });
+  wrap.addEventListener('mouseout', e => {
+    const td = e.target.closest ? e.target.closest('td.reason-cell') : null;
+    if(td) hideTip();
+  });
+  wrap.addEventListener('scroll', hideTip);
+  window.addEventListener('scroll', hideTip, true);
+}
+
+function buildCountTip(){
+  const zt = STATE.rows;
+  const dt = STATE.dtList || [];
+  if(!zt.length && !dt.length) return '';
+  let html = '<span class="th">' + prettyDate(STATE.viewDate) + ' 涨跌停名单</span>';
+  html += '<div class="grp"><span class="gh"><i class="dot up"></i>涨停 ' + zt.length + ' 家</span><span class="names">';
+  html += zt.length ? zt.map(r => '<span class="up">' + esc(r.name) + '</span>').join('') : '<span class="none">暂无</span>';
+  html += '</span></div>';
+  html += '<div class="grp"><span class="gh"><i class="dot dn"></i>跌停 ' + dt.length + ' 家</span><span class="names">';
+  html += dt.length ? dt.map(r => '<span class="dn">' + esc(r.name) + '</span>').join('') : '<span class="none">今日无跌停</span>';
+  html += '</span></div>';
+  return html;
+}
+function buildLianTip(){
+  const rows = STATE.rows || [];
+  if(!rows.length) return '';
+  const list = rows.filter(r => r.lbc >= 2).sort((a,b) => b.lbc - a.lbc || b.fund - a.fund);
+  const maxLbc = Math.max.apply(null, rows.map(r => r.lbc || 0));
+  if(!list.length){
+    return '<span class="th">连板家数 · 今日无连板（全部为首板 ' + rows.length + ' 只）</span>';
+  }
+  const tops = list.filter(r => r.lbc === maxLbc);
+  let html = '<span class="th">连板 ' + list.length + ' 只 / 涨停 ' + rows.length
+    + ' 只 · 最高 ' + maxLbc + ' 板 · ' + tops.length + ' 只</span>';
+  html += '<div class="grp"><span class="gh"><i class="dot up"></i>最高 ' + maxLbc + ' 板 · 按封单排序</span>';
+  tops.forEach(r => {
+    html += '<div class="zrow"><span class="zn">' + esc(r.name) + '</span>'
+      + '<span class="zc">' + esc(fmtTime(r.fbt)) + '</span>'
+      + '<span class="zv up">' + fmtMoney(r.fund) + '</span></div>';
+  });
+  html += '</div>';
+  let lv = maxLbc - 1;
+  while(lv >= 2){
+    const grp = list.filter(r => r.lbc === lv);
+    if(grp.length){
+      html += '<div class="grp"><span class="gh">' + lv + ' 板 · ' + grp.length + ' 只</span><span class="names">';
+      grp.forEach(r => { html += '<span class="up">' + esc(r.name) + '</span>'; });
+      html += '</span></div>';
+    }
+    lv--;
+  }
+  const yiziLian = list.filter(r => r.isOneWord).length;
+  html += '<span class="fo">一字连板 ' + yiziLian + ' 只 · 首板 ' + (rows.length - list.length) + ' 只</span>';
+  return html;
+}
+function buildBreadthTip(){
+  const bd = STATE.breadth;
+  if(!bd) return '';
+  const total = bd.total || (bd.up + bd.flat + bd.down);
+  const pct = total ? (bd.up / total * 100) : 0;
+  const max = Math.max.apply(null, bd.bands.map(b => b.count).concat([1]));
+  let html = '<span class="th">' + prettyDate(STATE.viewDate) + ' 涨跌家数 · 共 '
+    + total + ' 只 · 上涨占比 ' + pct.toFixed(1) + '%</span>';
+  html += '<div class="zrow"><span class="zn">全市场</span><span class="zc">平 ' + bd.flat + '</span>'
+    + '<span class="zv"><span class="up">↑' + bd.up + '</span> / <span class="dn">↓' + bd.down + '</span></span></div>';
+  html += '<span class="fo">涨跌幅分布（家数）</span>';
+  bd.bands.forEach(b => {
+    const w = Math.max(3, Math.round(b.count / max * 120));
+    const cls = b.dir > 0 ? 'up' : (b.dir < 0 ? 'dn' : '');
+    const barCls = b.dir > 0 ? '' : (b.dir < 0 ? ' dn' : ' flat');
+    html += '<div class="zrow"><span class="zn" style="max-width:76px">' + b.label + '</span>'
+      + '<span class="bar' + barCls + '" style="width:120px"><i style="width:' + w + 'px"></i></span>'
+      + '<span class="zv ' + cls + '" style="min-width:44px">' + b.count + '</span></div>';
+  });
+  html += '<span class="fo">沪市 + 深市全部 A 股（含创业板、科创板），随所选交易日刷新</span>';
+  return html;
+}
+function buildYiziTip(){
+  const rows = STATE.rows || [];
+  const list = rows.filter(r => r.isOneWord).sort((a,b) => b.fund - a.fund);
+  if(!rows.length) return '';
+  if(!list.length) return '<span class="th">一字板 · 今日无一字板</span>';
+  const fund = list.reduce((s, r) => s + r.fund, 0);
+  let html = '<span class="th">一字板 ' + list.length + ' 只 / 涨停 ' + rows.length + ' 只 · 合计封单 ' + fmtMoney(fund) + '</span>';
+  list.forEach(r => {
+    html += '<div class="zrow"><span class="zn">' + esc(r.name) + '</span>'
+      + '<span class="zc">' + (r.lbc >= 2 ? r.lbc + '连板' : '首板') + '</span>'
+      + '<span class="zv up">' + fmtMoney(r.fund) + '</span></div>';
+  });
+  html += '<span class="fo">一字板＝开盘即封且全天未开板（首封 ≤ 09:25、炸板 0 次）</span>';
+  return html;
+}
+function buildZhaTip(){
+  const zha = STATE.zhaList || [];
+  const reopen = (STATE.rows || []).filter(r => r.zbc > 0).sort((a,b) => b.zbc - a.zbc);
+  const zb = STATE.zhaCount;
+  if(!zha.length && !reopen.length && (zb === null || zb === undefined)) return '';
+  const cnt = (zb === null || zb === undefined) ? zha.length : zb;
+  let html = '<span class="th">炸板 ' + cnt + ' 只未封住（炸板率 '
+    + (STATE.rows.length + cnt > 0 ? (cnt / (STATE.rows.length + cnt) * 100).toFixed(1) : '0.0')
+    + '%）· 另有 ' + reopen.length + ' 只炸板后回封</span>';
+  if(zha.length){
+    html += '<div class="grp"><span class="gh"><i class="dot up"></i>炸板未封住 · 当下涨跌幅</span><span class="names">';
+    zha.forEach(x => {
+      html += '<span class="' + (x.zdp >= 0 ? 'up' : 'dn') + '">' + esc(x.name)
+        + ' ' + (x.zdp >= 0 ? '+' : '') + x.zdp.toFixed(1) + '%</span>';
+    });
+    html += '</span></div>';
+  }else{
+    html += '<div class="grp"><span class="none">今日无炸板未封住</span></div>';
+  }
+  if(reopen.length){
+    html += '<div class="grp"><span class="gh"><i class="dot dn"></i>涨停中曾炸板回封 · 炸板次数</span><span class="names">';
+    reopen.forEach(r => { html += '<span class="up">' + esc(r.name) + ' ' + r.zbc + '次</span>'; });
+    html += '</span></div>';
+  }
+  return html;
+}
+function buildFundTip(){
+  const rows = STATE.rows || [];
+  if(!rows.length) return '';
+  const list = rows.slice().sort((a,b) => b.fund - a.fund);
+  const total = list.reduce((s, r) => s + r.fund, 0);
+  const top = list.slice(0, 12);
+  let html = '<span class="th">封单总额 ' + fmtMoney(total) + ' · 涨停 ' + list.length
+    + ' 只 · 平均每只 ' + fmtMoney(list.length ? total / list.length : 0) + '</span>';
+  top.forEach((r, i) => {
+    const pct = r.ltsz ? (r.fund / r.ltsz * 100) : 0;
+    html += '<div class="zrow"><span class="zc" style="min-width:16px">' + (i + 1) + '</span>'
+      + '<span class="zn">' + esc(r.name) + '</span>'
+      + '<span class="zc">占流通' + pct.toFixed(2) + '%</span>'
+      + '<span class="zv up">' + fmtMoney(r.fund) + '</span></div>';
+  });
+  if(list.length > 12) html += '<span class="fo">仅列封单最大的 12 只，其余 ' + (list.length - 12) + ' 只见表格</span>';
+  else html += '<span class="fo">封单＝买一挂单金额，越大代表承接意愿越强</span>';
+  return html;
+}
+function buildRateTip(){
+  const list = STATE.zhaList || [];
+  const zt = (STATE.rows || []).length;
+  const zb = STATE.zhaCount;
+  if(!list.length && !zb) return '';
+  const rate = (zb !== null && zb !== undefined && (zt + zb) > 0)
+    ? (zt / (zt + zb) * 100).toFixed(1) + '%' : '—';
+  let html = '<span class="th">封板率 ' + rate + ' · ' + zt + ' 涨停 / ' + (zb === null || zb === undefined ? list.length : zb) + ' 炸板'
+    + (STATE.isToday ? ' · 本地快照' : ' · ' + prettyDate(STATE.viewDate)) + '</span>';
+  if(!list.length){
+    html += '<div class="grp"><span class="none">今日无炸板</span></div>';
+    return html;
+  }
+  const up = list.filter(x => x.zdp > 0).length;
+  html += '<span class="th">炸板 ' + list.length + ' 只 · ' + up + ' 只仍红盘 · 按当下涨跌幅排序</span>';
+  list.forEach(x => {
+    const cls = x.zdp >= 0 ? 'up' : 'dn';
+    html += '<div class="zrow"><span class="zn">' + esc(x.name) + '</span>'
+      + '<span class="zc">' + (x.zbc ? '炸' + x.zbc + '次' : '') + '</span>'
+      + '<span class="zv ' + cls + '">' + (x.zdp >= 0 ? '+' : '') + x.zdp.toFixed(2) + '%</span></div>';
+  });
+  html += '<span class="fo">涨跌幅来自抓取时点的炸板池行情</span>';
+  return html;
+}
+function buildBoardTip(){
+  const list = STATE.boardStat || [];
+  if(!list.length) return '';
+  const multi = list.filter(b => b.c > 1);
+  const single = list.filter(b => b.c === 1);
+  const max = multi.length ? multi[0].c : 1;
+  let html = '<span class="th">板块涨停家数 · ' + list.length + ' 个板块 / ' + STATE.rows.length + ' 只涨停 · 按行业</span>';
+  if(multi.length){
+    multi.forEach(b => {
+      const w = Math.max(8, Math.round(b.c / max * 70));
+      html += '<div class="brow"><span class="bn">' + esc(b.n) + '</span>'
+        + '<span class="bar"><i style="width:' + w + 'px"></i></span>'
+        + '<span class="bc">' + b.c + '</span></div>';
+    });
+  }else{
+    html += '<div class="brow"><span class="bn">各板块均为 1 家</span></div>';
+  }
+  if(single.length){
+    html += '<div class="grp" style="margin-top:7px"><span class="gh">其余各 1 家（' + single.length + ' 个板块）</span><span class="names">';
+    single.forEach(b => { html += '<span>' + esc(b.n) + '</span>'; });
+    html += '</span></div>';
+  }
+  return html;
+}
+
+function filterSort(rows){
+  const kw = STATE.kw.trim();
+  let list = rows.slice();
+  if(kw){
+    const k = kw.toLowerCase();
+    list = list.filter(r =>
+      r.code.indexOf(k) > -1 ||
+      (r.name || '').toLowerCase().indexOf(k) > -1 ||
+      (r.reason || '').toLowerCase().indexOf(k) > -1 ||
+      (r.industry || '').toLowerCase().indexOf(k) > -1 ||
+      (r.concepts || []).some(c => (c.n || '').toLowerCase().indexOf(k) > -1)
+    );
+  }
+  if(STATE.onlyLian) list = list.filter(r => r.lbc >= 2);
+  if(STATE.onlyOneWord) list = list.filter(r => r.isOneWord);
+  const key = STATE.sortKey, dir = STATE.sortDir;
+  list.sort((a,b) => {
+    let x = a[key], y = b[key];
+    if(key === 'fbt' || key === 'lbt'){
+      const nx = (x === null || x === ''), ny = (y === null || y === '');
+      if(nx || ny) return nx === ny ? 0 : (nx ? 1 : -1);
+      return (Number(x) - Number(y)) * dir;
+    }
+    if(typeof x === 'string' || typeof y === 'string'){
+      return String(x).localeCompare(String(y), 'zh') * dir;
+    }
+    return (x - y) * dir;
+  });
+  return list;
+}
+
+function renderRows(list){
+  const tbody = $('tbody');
+  hideTip();
+  if(!list || list.length === 0){
+    tbody.innerHTML = '';
+    return;
+  }
+  tbody.innerHTML = list.map(r => {
+    const url = 'https://quote.eastmoney.com/unify/r/' + (r.m === 1 || r.code[0] === '6' ? '1' : '0') + '.' + r.code;
+    const badge = r.lbc >= 2
+      ? '<span class="badge">' + esc(r.highDays) + '</span>'
+      : '<span class="badge first">首板</span>';
+    const zhaBadge = r.zbc > 0 ? '<span class="badge zha">炸' + r.zbc + '次</span>' : '';
+    const fundRatio = r.ltsz > 0 ? (r.fund / r.ltsz * 100).toFixed(2) + '%' : '—';
+    const hasTip = r.concepts && r.concepts.length ? ' has-tip' : '';
+    return '<tr>'
+      + '<td class="c-code"><a href="' + url + '" target="_blank" rel="noopener">' + esc(r.code) + '</a></td>'
+      + '<td><div class="c-name"><span class="nm">' + esc(r.name) + '</span>' + badge + zhaBadge + '</div></td>'
+      + '<td class="c-pct num"><span>+' + r.zdp.toFixed(2) + '%</span></td>'
+      + '<td class="c-mv num"><span class="main">' + fmtMV(r.tshare) + '</span>'
+        + '<span class="sub col-sub">流通 ' + fmtMV(r.ltsz) + '</span></td>'
+      + '<td class="reason-cell' + hasTip + '" data-code="' + esc(r.code) + '"><span class="sector'
+        + (r.reason === '—' ? ' none' : '') + '">' + esc(r.reason) + '</span></td>'
+      + '<td class="c-time num"><span>' + fmtTime(r.fbt) + '</span></td>'
+      + '<td class="c-time num' + (r.reopen ? ' reopen' : '') + '"><span>' + fmtTime(r.lbt) + '</span></td>'
+      + '<td class="c-fund num"><span class="main">' + fmtMoney(r.fund) + '</span>'
+        + '<span class="sub col-sub">占流通 ' + fundRatio + '</span></td>'
+      + '</tr>';
+  }).join('');
+  $('empty').style.display = 'none';
+}
+
+function renderEmpty(title, desc, reloadable){
+  $('tbody').innerHTML = '';
+  const el = $('empty');
+  el.style.display = 'block';
+  el.innerHTML = '<span class="big">' + esc(title) + '</span><span>' + desc + '</span>'
+    + (reloadable ? '<div class="reload"><button class="btn primary" id="retryBtn">重新加载</button></div>' : '');
+  const btn = $('retryBtn');
+  if(btn) btn.addEventListener('click', () => load(true));
+}
+
+function renderStats(){
+  const rows = STATE.rows;
+  const n = rows.length;
+  const lian = rows.filter(r => r.lbc >= 2).length;
+  const maxLbc = n ? Math.max.apply(null, rows.map(r => r.lbc || 0)) : 0;
+  const yizi = rows.filter(r => r.isOneWord).length;
+  const zhaList = rows.filter(r => r.zbc > 0).length;
+  const fund = rows.reduce((s, r) => s + (r.fund || 0), 0);
+  $('sCount').innerHTML = n + '<small>只</small>';
+  const dt = STATE.dtCount;
+  $('sDCount').innerHTML = (dt === null || dt === undefined) ? '—' : dt + '<small>只</small>';
+  $('sCountSub').textContent = '红为涨停 / 绿为跌停' + ((dt === null || dt === undefined) ? '（跌停数据暂缺）' : '');
+  $('sLian').innerHTML = lian + '<small>只</small>';
+  $('sMax').innerHTML = maxLbc + '<small>板</small>';
+  $('sLianSub').textContent = '首板 ' + (n - lian) + ' 只 · 悬停看梯队';
+  const bd = STATE.breadth;
+  if(bd){
+    $('sUp').textContent = bd.up;
+    $('sFlat').textContent = bd.flat;
+    $('sDown').textContent = bd.down;
+    const total = bd.up + bd.flat + bd.down;
+    const pct = total ? (bd.up / total * 100) : 0;
+    $('sBreadthSub').textContent = '上涨占比 ' + pct.toFixed(1) + '%';
+  }else{
+    $('sUp').textContent = '—';
+    $('sFlat').textContent = '—';
+    $('sDown').textContent = '—';
+    $('sBreadthSub').textContent = '涨跌家数数据暂缺';
+  }
+  $('sYizi').innerHTML = yizi + '<small>只</small>';
+  $('sFund').innerHTML = fmtMoney(fund);
+  const cnt = {};
+  rows.forEach(r => {
+    const k = r.industry && r.industry !== '—' ? r.industry : '其他';
+    cnt[k] = (cnt[k] || 0) + 1;
+  });
+  const boardStat = Object.keys(cnt).map(k => ({ n: k, c: cnt[k] }))
+    .sort((a, b) => b.c - a.c || a.n.localeCompare(b.n, 'zh'));
+  STATE.boardStat = boardStat;
+  if(boardStat.length){
+    $('sBoard').textContent = boardStat.slice(0, 2).map(b => b.n + ' ' + b.c + '家').join(' · ');
+    $('sBoardSub').textContent = boardStat.length + ' 个板块 · 悬停看全部';
+  }else{
+    $('sBoard').textContent = '—';
+    $('sBoardSub').textContent = '暂无数据';
+  }
+  const zb = STATE.zhaCount;
+  const rateEl = $('sRate'), rateSub = $('sRateSub'), zhaEl = $('sZha');
+  if(zb === null || zb === undefined){
+    rateEl.className = 'v';
+    rateEl.innerHTML = '—';
+    rateSub.textContent = '炸板数据暂缺';
+    zhaEl.innerHTML = zhaList + '<small>只</small>';
+    return;
+  }
+  const den = n + zb;
+  const rate = den > 0 ? (n / den * 100) : 0;
+  rateEl.className = 'v ' + (rate >= 70 ? 'green' : (rate >= 50 ? 'gold' : 'weak'));
+  rateEl.innerHTML = rate.toFixed(1) + '<small>%</small>';
+  rateSub.textContent = n + ' 涨停 / ' + zb + ' 炸板';
+  zhaEl.innerHTML = zb + '<small>只</small>';
+}
+
+function updateCountText(){
+  const list = filterSort(STATE.rows);
+  $('countText').textContent = '共 ' + STATE.rows.length + ' 只，当前显示 ' + list.length + ' 只';
+}
+function updateStatusMeta(){
+  updateCountText();
+  const live = STATE.pickToday && isTradingTime();
+  const dot = $('liveDot');
+  dot.className = 'dot' + (live ? ' live' : (STATE.pickToday ? '' : ' off'));
+  $('liveText').innerHTML = live
+    ? '<b>交易时段</b>，读取本地快照'
+    : (STATE.pickToday ? '今日非交易时段，显示已有数据' : '<b>历史日期</b>，读取本地历史快照');
+}
+function setLoadingUI(on){
+  $('refreshIcon').className = on ? 'spin' : '';
+  $('refreshBtn').disabled = on;
+  if(on){ $('nextText').textContent = '正在读取数据…'; }
+}
+function scheduleNext(){
+  STATE.nextAt = Date.now() + REFRESH_MS;
+  updateStatusMeta();
+}
+setInterval(() => {
+  if(!STATE.nextAt) return;
+  let left = Math.round((STATE.nextAt - Date.now()) / 1000);
+  if(left < 0) left = 0;
+  $('nextText').innerHTML = left > 0 ? '<b>' + left + 's</b> 后重新读取本地数据' : '准备刷新…';
+  if(left <= 0 && !STATE.loading){
+    if(STATE.pickToday) load(false);
+    else scheduleNext();
+  }
+}, 1000);
+
+function applySnapshot(payload, source){
+  STATE.rows = (payload.zt || []).map(normalizeLocal);
+  STATE.viewDate = payload.date || STATE.pickDate;
+  STATE.snapshotDate = payload.date || '';
+  STATE.isToday = STATE.viewDate === todayStr();
+  STATE.zhaCount = payload.zb && payload.zb.count != null ? Number(payload.zb.count) : null;
+  STATE.zhaList = ((payload.zb && payload.zb.list) || []).map(x => ({
+    name: x.name || '', code: x.code || '', zdp: Number(x.zdp || 0), zbc: Number(x.zbc || 0)
+  }));
+  STATE.dtCount = payload.dt && payload.dt.count != null ? Number(payload.dt.count) : null;
+  STATE.dtList = ((payload.dt && payload.dt.list) || []).map(x => ({
+    name: x.name || '', code: x.code || '', zdp: Number(x.zdp || 0)
+  }));
+  STATE.breadth = payload.breadth || null;
+  STATE.generated = payload.generated || '';
+  STATE.source = source;
+  $('dataDate').textContent = prettyDate(STATE.viewDate);
+  $('updTime').textContent = payload.generated ? String(payload.generated).slice(11) : nowTime();
+  $('noteText').textContent = payload.note || '';
+  if(!STATE.rows.length){
+    renderEmpty('该日期没有涨停数据', '可能是非交易日，或盘前尚未开盘。换一个交易日试试。', true);
+  }else{
+    renderRows(filterSort(STATE.rows));
+  }
+  renderStats();
+  updateStatusMeta();
+}
+
+async function loadLocal(){
+  const j = await fetchJSON(DATA_FILE + '?t=' + Date.now(), 6000);
+  if(!j || !Array.isArray(j.zt)) throw new Error('limit.json 结构不符');
+  return j;
+}
+
+async function loadHistory(ds){
+  const file = 'history/' + prettyDate(ds) + '/limit.json';
+  const j = await fetchJSON(file + '?t=' + Date.now(), 6000);
+  if(!j || !Array.isArray(j.zt)) throw new Error('历史快照结构不符');
+  return j;
+}
+
+async function loadRemote(ds){
+  const zhaP = fetchZhaPool(ds);
+  const dtP = fetchDtPool(ds);
+  let data = await fetchPool(ds);
+  let date = ds;
+  let note = '';
+  if((!data || !data.pool || data.pool.length === 0) && ds === todayStr()){
+    const d = new Date();
+    for(let i = 1; i <= 14; i++){
+      d.setDate(d.getDate() - 1);
+      if(d.getDay() === 0 || d.getDay() === 6) continue;
+      const prev = fmtDate(d);
+      try{
+        const fb = await fetchPool(prev);
+        if(fb && fb.pool && fb.pool.length){
+          data = fb; date = prev;
+          note = '今日暂无涨停数据，已展示最近交易日 ' + prettyDate(date);
+          break;
+        }
+      }catch(e){}
+    }
+  }
+  const zhaRes = date === ds ? await zhaP : await fetchZhaPool(date);
+  const dtRes = date === ds ? await dtP : await fetchDtPool(date);
+  const bd = await fetchBreadth(date);
+  if(!data || !data.pool){
+    return { date: ds, note: '该日期无涨停数据', zt: [], zb: {count:null, list:[]}, dt: {count:null, list:[]}, breadth: bd, generated: nowTime() };
+  }
+  const rows = (data.pool || []).map(normalizeRemote);
+  return {
+    date: date,
+    note: note,
+    generated: new Date().toISOString().slice(0,19).replace('T',' '),
+    zt: rows,
+    zb: zhaRes || {count:null, list:[]},
+    dt: dtRes || {count:null, list:[]},
+    breadth: bd
+  };
+}
+
+async function load(manual){
+  if(STATE.loading) return;
+  STATE.loading = true;
+  setLoadingUI(true);
+  const pick = STATE.pickDate || todayStr();
+  STATE.pickToday = (pick === todayStr());
+  try{
+    let payload = null;
+    let source = 'local';
+    if(STATE.pickToday){
+      try{
+        payload = await loadLocal();
+        STATE.snapshotDate = payload.date || '';
+      }catch(e){
+        payload = null;
+      }
+      if(!payload){
+        payload = await loadRemote(pick);
+        source = 'remote';
+      }
+    }else{
+      try{
+        payload = await loadHistory(pick);
+        source = 'history';
+        STATE.snapshotDate = payload.date || pick;
+      }catch(e){
+        throw new Error(prettyDate(pick) + ' 没有本地涨停快照，请先运行 py -3 fetch_limit.py --date ' + prettyDate(pick));
+      }
+    }
+    if(!payload) throw new Error('没有可用数据');
+    applySnapshot(payload, source);
+    if(STATE.pickToday && source === 'local' && payload.date){
+      STATE.pickDate = payload.date;
+      STATE.pickToday = payload.date === todayStr();
+      $('datePicker').value = prettyDate(payload.date);
+    }
+    if(source === 'remote') hydrateReasons();
+    if(manual && (source === 'local' || source === 'history')){
+      $('noteText').textContent = payload.note || ('已读取本地快照 ' + (payload.generated || ''));
+    }
+  }catch(err){
+    STATE.rows = [];
+    STATE.zhaCount = null;
+    STATE.zhaList = [];
+    STATE.dtCount = null;
+    STATE.dtList = [];
+    STATE.breadth = null;
+    renderStats();
+    const failHint = STATE.pickToday
+      ? ('请先运行 fetch_limit.py 生成 limit.json，并用 http://localhost:8000/limit.html 打开。' + esc(err.message || ''))
+      : esc(err.message || '');
+    renderEmpty(STATE.pickToday ? '数据加载失败' : '该日期没有本地快照', failHint, true);
+    $('dataDate').textContent = prettyDate(pick);
+    $('updTime').textContent = nowTime();
+    $('noteText').textContent = '加载失败';
+  }finally{
+    STATE.loading = false;
+    setLoadingUI(false);
+    scheduleNext();
+  }
+}
+
+function bindSort(){
+  document.querySelectorAll('thead th').forEach(th => {
+    th.addEventListener('click', () => {
+      const key = th.dataset.key;
+      if(STATE.sortKey === key){
+        STATE.sortDir = -STATE.sortDir;
+      }else{
+        STATE.sortKey = key;
+        STATE.sortDir = (key === 'fbt' || key === 'lbt' || key === 'code' || key === 'name' || key === 'reason') ? 1 : -1;
+      }
+      document.querySelectorAll('thead th').forEach(t => {
+        t.classList.remove('sorted');
+        t.querySelector('.arw').textContent = '';
+      });
+      th.classList.add('sorted');
+      th.querySelector('.arw').textContent = STATE.sortDir === 1 ? '↑' : '↓';
+      const list = filterSort(STATE.rows);
+      if(list.length) renderRows(list);
+      else renderEmpty('没有匹配的股票', '换个关键词试试。', false);
+      updateCountText();
+    });
+  });
+}
+
+function exportCSV(){
+  const list = filterSort(STATE.rows);
+  if(!list.length){ alert('当前没有可导出的数据'); return; }
+  const head = ['股票代码','名称','涨幅(%)','总市值(亿)','流通市值(亿)','涨停原因','首次涨停时间','最后封板时间','封单金额(亿元)','连板状态'];
+  const lines = [head.join(',')];
+  list.forEach(r => {
+    lines.push([
+      r.code, '"' + r.name + '"', r.zdp.toFixed(2),
+      (r.tshare/1e8).toFixed(2), (r.ltsz/1e8).toFixed(2),
+      '"' + r.reason + '"',
+      fmtTime(r.fbt), fmtTime(r.lbt),
+      (r.fund/1e8).toFixed(3), '"' + r.highDays + '"'
+    ].join(','));
+  });
+  const blob = new Blob(['\ufeff' + lines.join('\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'A股涨停_' + STATE.viewDate + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+
+(function init(){
+  const dp = $('datePicker');
+  const td0 = new Date();
+  dp.value = td0.getFullYear() + '-' + pad(td0.getMonth()+1) + '-' + pad(td0.getDate());
+  STATE.pickDate = todayStr();
+  STATE.viewDate = todayStr();
+  STATE.pickToday = true;
+
+  dp.addEventListener('change', () => {
+    const v = dp.value.replace(/-/g, '');
+    if(!v) return;
+    STATE.pickDate = v;
+    STATE.viewDate = v;
+    STATE.pickToday = (v === todayStr());
+    load(true);
+  });
+  $('refreshBtn').addEventListener('click', () => {
+    if(STATE.pickToday) STATE.pickDate = todayStr();
+    load(true);
+  });
+  $('exportBtn').addEventListener('click', exportCSV);
+
+  let t = null;
+  $('kw').addEventListener('input', e => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      STATE.kw = e.target.value;
+      const list = filterSort(STATE.rows);
+      if(list.length) renderRows(list);
+      else renderEmpty('没有匹配的股票', '换个关键词试试。', false);
+      updateCountText();
+    }, 160);
+  });
+  $('onlyLian').addEventListener('click', () => {
+    STATE.onlyLian = !STATE.onlyLian;
+    $('onlyLian').classList.toggle('on', STATE.onlyLian);
+    const list = filterSort(STATE.rows);
+    if(list.length) renderRows(list);
+    else renderEmpty('没有匹配的股票', '当前筛选没有结果。', false);
+    updateCountText();
+  });
+  $('onlyOneWord').addEventListener('click', () => {
+    STATE.onlyOneWord = !STATE.onlyOneWord;
+    $('onlyOneWord').classList.toggle('on', STATE.onlyOneWord);
+    const list = filterSort(STATE.rows);
+    if(list.length) renderRows(list);
+    else renderEmpty('没有匹配的股票', '当前筛选没有结果。', false);
+    updateCountText();
+  });
+
+  bindSort();
+  bindTip();
+  load(false);
+})();
+</script>
+</body>
+</html>

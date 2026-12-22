@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>人气榜汇总</title>
+  <style>
+:root{
+  --bg:#f4f6f9; --card:#fff; --line:#e5e9f0; --txt:#1c2231; --sub:#6b7688;
+  --up:#e03131; --down:#0a9b62; --flat:#8b95a5; --brand:#2b4a8b;
+  --hover:#f7f9fd;
+  --shadow:0 1px 2px rgba(16,24,40,.06),0 8px 24px rgba(16,24,40,.05);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:13px;-webkit-font-smoothing:antialiased}
+.topbar{position:sticky;top:0;z-index:40;background:linear-gradient(100deg,#16233d 0%,#24365c 55%,#334b7d 100%);color:#fff;padding:11px 20px 9px;box-shadow:0 2px 10px rgba(12,20,36,.18)}
+.topbar .row1{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-size:16px;font-weight:700;letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+.brand .mark{width:6px;height:18px;background:linear-gradient(180deg,#ff6b57,#ffb020);border-radius:3px}
+.brand small{font-weight:400;font-size:11px;opacity:.62;letter-spacing:0}
+.hctl{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.snap{font-size:11px;opacity:.85;display:flex;gap:10px;flex-wrap:wrap}
+.snap b{font-weight:500;color:#ffd479}
+.rbtn{display:inline-flex;align-items:center;gap:5px;cursor:pointer;padding:5px 11px;border-radius:7px;font-size:12px;font-family:inherit;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;transition:.15s;white-space:nowrap}
+.rbtn:hover{background:rgba(255,255,255,.2)}
+.rbtn:disabled{opacity:.6;cursor:default}
+.rbtn .ico{display:inline-block;font-size:13px;line-height:1}
+.rbtn.loading .ico{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.auto{font-size:11px;color:#c9d6ee;border:1px solid rgba(255,255,255,.18);background:transparent;padding:4px 9px;border-radius:6px;cursor:pointer;font-family:inherit}
+.auto.on{color:#0e1b2f;background:#ffd479;border-color:#ffd479;font-weight:600}
+.date-wrap{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:7px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08)}
+.date-wrap .lbl{font-size:11px;color:#c9d6ee;white-space:nowrap}
+.date-wrap input[type="date"]{background:transparent;border:none;outline:none;color:#fff;font-size:12px;font-family:inherit;color-scheme:dark;cursor:pointer;width:126px}
+.pagenav{display:flex;gap:4px;margin-left:4px}
+.pagenav a{padding:5px 11px;border-radius:7px;font-size:12px;color:#cfd8ea;text-decoration:none;border:1px solid rgba(255,255,255,.18);white-space:nowrap}
+.pagenav a:hover{background:rgba(255,255,255,.1);color:#fff}
+.pagenav a.on{background:#ffd479;color:#0e1b2f;border-color:#ffd479;font-weight:600}
+.tabs{display:flex;gap:4px;margin-top:9px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{padding:6px 13px;border-radius:7px 7px 0 0;font-size:12.5px;cursor:pointer;white-space:nowrap;color:#cfd8ea;border:1px solid transparent;border-bottom:0;transition:.15s}
+.tab:hover{background:rgba(255,255,255,.08);color:#fff}
+.tab.on{background:var(--bg);color:var(--brand);font-weight:700}
+.wrap{padding:14px 20px 40px;max-width:1680px;margin:0 auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:var(--shadow)}
+.stat .k{font-size:11px;color:var(--sub)}
+.stat .v{font-size:20px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat .x{font-size:10.5px;color:var(--sub);margin-top:2px}
+.stat.up .v{color:var(--up)} .stat.down .v{color:var(--down)}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.search{flex:1;min-width:180px;max-width:320px;position:relative}
+.search input{width:100%;padding:7px 10px 7px 30px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;background:#fff;outline:none;color:var(--txt);font-family:inherit}
+.search input:focus{border-color:#9db3e0;box-shadow:0 0 0 3px rgba(43,74,139,.08)}
+.search .ico{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:#a8b3c6;font-size:12px}
+.fbtn{padding:6px 11px;border:1px solid var(--line);background:#fff;border-radius:8px;cursor:pointer;font-size:12px;color:#42506b;font-family:inherit;transition:.15s;white-space:nowrap}
+.fbtn:hover{border-color:#b9c6de;background:#f8fafd}
+.fbtn.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:500}
+.hint{margin-left:auto;font-size:11px;color:var(--sub)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.tbox{overflow:auto;max-height:calc(100vh - 210px)}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}
+thead th{position:sticky;top:0;z-index:5;background:#f8fafc;color:#4a5872;font-weight:600;padding:9px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;font-size:11.5px}
+thead th:hover{background:#eef3fb;color:var(--brand)}
+thead th.l{text-align:left}
+thead th .ar{opacity:.45;font-size:9px;margin-left:2px}
+thead th.act .ar{opacity:1;color:var(--brand)}
+tbody td{padding:7px 8px;text-align:right;border-bottom:1px solid #f1f4f9;font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody td.l{text-align:left}
+tbody tr:hover{background:var(--hover)}
+.rank{display:inline-block;min-width:22px;text-align:center;color:var(--sub);font-weight:600}
+.rank.top1{color:#c0392b}.rank.top2{color:#d68910}.rank.top3{color:#c39a3a}
+.name{font-weight:600;cursor:pointer;border-bottom:1px dashed transparent}
+.name:hover{color:var(--brand);border-bottom-color:#b9c6de}
+.code{font-size:10.5px;color:#9aa5b8;font-family:ui-monospace,Consolas,monospace;margin-right:5px}
+.pct{font-weight:600}
+.pct.up{color:var(--up)} .pct.down{color:var(--down)} .pct.flat{color:var(--flat)}
+.tag{display:inline-block;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:600;margin-left:4px;vertical-align:1px}
+.tag.limit{background:#fdeaea;color:#c62828}
+.tag.floor{background:#e7f7f0;color:#0a8f5b}
+.tag.hot{background:#fff4e0;color:#b8720a;font-weight:500}
+.dots{display:inline-flex;gap:2px;vertical-align:middle}
+.dot{width:6px;height:6px;border-radius:2px;background:#dfe4ee}
+.dot.ok{background:linear-gradient(180deg,#f0663f,#d13b2a)}
+.barcell{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.bar{width:56px;height:6px;border-radius:3px;background:#eef1f7;overflow:hidden;flex:none}
+.bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#ffb020,#e8590c)}
+.score{font-weight:700;color:#b4441a;min-width:34px;text-align:right}
+.cpt{font-size:11px;color:#7b869c;max-width:190px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
+tr.detail{background:#f8fafd!important}
+tr.detail td{padding:0;border-bottom:1px solid var(--line)}
+.dwrap{padding:10px 12px 14px}
+.dhead{font-size:11.5px;color:var(--sub);margin-bottom:8px;line-height:1.85}
+.dhead b{color:var(--txt);font-size:13px}
+.cptlist{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.cptlist span{background:#eef2f9;color:#4a5872;border-radius:5px;padding:2px 7px;font-size:11px}
+.grid7{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}
+.lcell{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff}
+.lcell .ln{font-size:10.5px;color:var(--sub);display:flex;justify-content:space-between;gap:4px}
+.lcell .lr{font-size:15px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.lcell .lp{font-size:11px;margin-top:1px}
+.lcell .lx{font-size:10px;color:#9aa5b8;margin-top:2px}
+.lcell.miss{background:#fbfcfe;border-style:dashed;opacity:.65}
+.lcell.miss .lr{color:#c3cbd9;font-size:12px;font-weight:500}
+.narrow{max-width:900px}
+table.narrow thead th{width:150px}
+table.narrow thead th:first-child{width:100px}
+table.narrow thead th:nth-child(2){width:auto;text-align:left}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--sub);padding:9px 12px;border-top:1px solid var(--line);background:#fbfcfe}
+.legend span{display:flex;align-items:center;gap:4px}
+.empty{padding:36px;text-align:center;color:var(--sub)}
+.note{font-size:12px;color:#4a5872;line-height:1.9;padding:14px 16px}
+.note h4{margin:14px 0 6px;font-size:13px;color:var(--brand)}
+.note h4:first-child{margin-top:0}
+.note code{background:#f1f4f9;padding:1px 5px;border-radius:4px;font-size:11.5px}
+.note ul{padding-left:18px;margin:6px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+#tip{position:fixed;z-index:200;max-width:330px;background:#1f2a3d;color:#fff;border-radius:9px;padding:9px 11px;font-size:11.5px;line-height:1.7;box-shadow:0 10px 30px rgba(10,18,32,.34);opacity:0;pointer-events:none;transition:opacity .12s;white-space:normal}
+#tip.show{opacity:1}
+#tip .h{font-weight:700;font-size:12.5px;margin-bottom:2px}
+#tip .h .m{font-weight:400}
+#tip .m{color:#9fb0cc;font-size:11px}
+#tip .tr{display:flex;justify-content:space-between;gap:14px;border-top:1px solid rgba(255,255,255,.12);padding-top:3px;margin-top:3px;font-size:11.5px}
+#tip .tr span:last-child{color:#ffd479;font-variant-numeric:tabular-nums}
+#tip .tr.miss span:last-child{color:#7b8aa3}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,14px);background:#1f2a3d;color:#fff;padding:9px 15px;border-radius:9px;font-size:12.5px;box-shadow:0 8px 26px rgba(10,18,32,.3);opacity:0;pointer-events:none;transition:.22s;z-index:99;max-width:86vw}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.ok{background:#12683f}
+.toast.err{background:#8d2c25}
+@media(max-width:760px){
+  .wrap{padding:10px 10px 30px}
+  .topbar{padding:10px 12px 8px}
+  .hctl{width:100%;margin-left:0;justify-content:space-between}
+  .pagenav{order:2}
+  .snap{font-size:10px;order:3;width:100%}
+  .stat .v{font-size:17px}
+  .hint{display:none}
+  .hide-sm{display:none}
+}
+  </style>
+</head>
+<body>
+<div class="topbar">
+  <div class="row1">
+    <div class="brand"><span class="mark"></span>A股人气榜多源汇总<small id="subTitle">同花顺 · 东方财富 · 雪球</small></div>
+    <nav class="pagenav">
+      <a class="on" href="index.html">人气榜</a>
+      <a href="limit.html">涨停监控</a>
+    </nav>
+    <div class="hctl">
+      <div class="date-wrap">
+        <span class="lbl">日期</span>
+        <input type="date" id="datePicker">
+      </div>
+      <button class="rbtn" id="refreshBtn"><span class="ico">⟳</span><span id="refreshTxt">刷新</span></button>
+      <button class="auto on" id="autoBtn">自动刷新 · <span id="cd">05:00</span></button>
+      <div class="snap" id="snap"><span>数据生成 <b>—</b></span></div>
+    </div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</div>
+
+<div class="wrap">
+  <div class="stats" id="stats"></div>
+  <div class="toolbar">
+    <div class="search"><span class="ico">🔍</span><input id="q" placeholder="搜索代码 / 名称 / 概念…"></div>
+    <button class="fbtn on" data-f="all">全部</button>
+    <button class="fbtn" data-f="limit">涨停</button>
+    <button class="fbtn" data-f="up">上涨</button>
+    <button class="fbtn" data-f="down">下跌</button>
+    <button class="fbtn" data-f="reson">多榜共振</button>
+    <button class="fbtn" id="csv">导出 CSV</button>
+    <div class="hint" id="hint"></div>
+  </div>
+  <div class="card">
+    <div class="tbox" id="view"><div class="empty">正在读取 data.json…</div></div>
+    <div class="legend">
+      <span><i class="dot ok"></i> 红= 上涨 / 涨停</span>
+      <span><i class="dot"></i> 绿= 下跌 / 跌停</span>
+      <span>在榜</span>
+      <span>未上榜</span>
+      <span>点表头排序 · 点股票名展开各榜名次</span>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const REFRESH_MS = 5 * 60 * 1000;
+const DATA_FILE = 'data.json';
+
+let RAW = { generated: '', lists: [], plates: [] };
+const S = {
+  tab:'comp', filter:'all', q:'', sortKey:'score', sortDir:-1,
+  eachKey:null, open:new Set(), loading:false,
+  auto:true, nextAt: Date.now() + REFRESH_MS, lastLive:null, liveOK:false,
+  pickDate:'', pickToday:true
+};
+
+function pad(n){ return String(n).padStart(2,'0'); }
+function todayPretty(){
+  const d = new Date();
+  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+}
+function historyFile(datePretty){
+  return 'history/' + datePretty + '/data.json';
+}
+const TIPS = {
+  rank: '当前排序下的序号。点表头可在升序 / 降序之间切换。',
+  name: '左侧是代码，右侧是股票名称。把鼠标停在名称上，可展开它在各个网站榜单里的具体名次。',
+  score: '热度分 = Σ（该榜权重 × 名次位置系数），归一化到 0–100。100 为当前全池最高，权重：同花顺24h 40%、东财 40%、同花顺1h 10%、雪球 10%。',
+  appear: '上榜数：这只票在同花顺1小时、同花顺24小时、东方财富、雪球 4 个榜单中出现的个数。点阵每格代表一个榜单，亮起即上榜。',
+  best: '最佳名次：在所有上榜的榜单里取得的最好位次，数字越小越靠前。',
+  avg: '平均名次：所有上榜榜单名次的算术平均，用来衡量整体位次高低。',
+  consensus: '共识度 = 100 /（1 + 名次标准差/7）。100 表示各站给的位次几乎一致（真热度），数值低说明平台之间分歧大。',
+  pct: '涨跌幅：取各源快照的中位数。同一只票在不同站点抓取时点不同会有差异，悬停名称可看多源区间。',
+  concepts: '概念标签：来自同花顺的概念归属，可用来找同题材共振（例如多只热度股都带「CPO」）。',
+  hot: '热度标记：同花顺对板块给出的「连续N天上榜」等标签。',
+  bar: '强度条：按该行数值相对全池最大值归一化，仅用于视觉比较。'
+};
+const TABS = [
+  {id:'comp',   label:'综合热度榜'},
+  {id:'reson',  label:'多榜共振'},
+  {id:'diverge',label:'榜单分歧'},
+  {id:'plate',  label:'概念板块'},
+  {id:'each',   label:'分榜明细'},
+  {id:'about',  label:'说明'}
+];
+let M = { lists:[], all:[], plates:[], N:0, totalCount:0, upCnt:0, downCnt:0, flatCnt:0, limitCnt:0, floorCnt:0, avgPct:0, fullCnt:0, resonCnt:0 };
+
+function parsePct(v){
+  if(v==null || v==='') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+function fmtPct(v){
+  if(v==null || !Number.isFinite(v)) return '—';
+  const s = (v>0?'+':'') + v.toFixed(2) + '%';
+  return s;
+}
+function pctCls(v){
+  if(v==null) return 'flat';
+  if(v>0.001) return 'up';
+  if(v<-0.001) return 'down';
+  return 'flat';
+}
+
+function compute(){
+  const lists = (RAW.lists||[]).map(L=>{
+    const items = (L.items||[]).filter(x=>x && x.code).map((x,i)=>({
+      rank: x.rank || i+1, code:x.code, name:x.name||'', pct: parsePct(x.pct),
+      heat:x.heat, chg:x.chg, concepts:x.concepts||[], popularity:x.popularity||''
+    }));
+    return {key:L.key, name:L.name, src:L.src, w:L.weight||1, items, len:items.length};
+  }).filter(L=>L.len);
+
+  const N = lists.length;
+  const stocks = new Map();
+  lists.forEach(L=>L.items.forEach(it=>{
+    let s = stocks.get(it.code);
+    if(!s){ s = {code:it.code, name:it.name, ranks:{}, pcts:{}, meta:{}, concepts:new Set()}; stocks.set(it.code,s); }
+    if(!s.name) s.name = it.name;
+    s.ranks[L.key] = it.rank;
+    s.pcts[L.key]  = it.pct;
+    s.meta[L.key]  = {heat:it.heat, chg:it.chg, popularity:it.popularity};
+    (it.concepts||[]).forEach(c=>s.concepts.add(c));
+  }));
+
+  function build(s){
+    const keys = Object.keys(s.ranks);
+    const n = keys.length;
+    const ranks = keys.map(k=>s.ranks[k]);
+    const best = Math.min.apply(null,ranks);
+    const avg  = ranks.reduce((a,b)=>a+b,0)/n;
+    const sd   = Math.sqrt(ranks.reduce((a,b)=>a+(b-avg)*(b-avg),0)/n);
+    let raw = 0;
+    keys.forEach(k=>{
+      const L = lists.find(x=>x.key===k);
+      raw += L.w * (1 - (s.ranks[k]-1)/Math.max(1,L.len));
+    });
+    const pcts = keys.map(k=>s.pcts[k]).filter(v=>v!=null).sort((a,b)=>a-b);
+    const med = pcts.length ? (pcts.length%2 ? pcts[(pcts.length-1)/2] : (pcts[pcts.length/2-1]+pcts[pcts.length/2])/2) : null;
+    return {
+      code:s.code, name:s.name, ranks:s.ranks, pcts:s.pcts, meta:s.meta,
+      concepts:Array.from(s.concepts), appear:n, best, avg, sd,
+      consensus: Math.round(100/(1+sd/7)), raw, score:0,
+      pct:med, pctMin:pcts.length?pcts[0]:null, pctMax:pcts.length?pcts[pcts.length-1]:null
+    };
+  }
+
+  const all = Array.from(stocks.values()).map(build);
+  const maxRaw = Math.max.apply(null, all.map(x=>x.raw).concat([0])) || 1;
+  all.forEach(x=>{
+    x.score = Math.round(x.raw/maxRaw*1000)/10;
+    x.limit = (x.pct!=null && x.pct>=9.8) || (x.pctMax!=null && x.pctMax>=9.8);
+    x.floor = (x.pct!=null && x.pct<=-9.8) || (x.pctMin!=null && x.pctMin<=-9.8);
+  });
+  all.sort((a,b)=>b.raw-a.raw);
+  all.forEach((x,i)=>{ x.rank = i+1; });
+
+  const upCnt = all.filter(x=>x.pct>0.001).length;
+  const downCnt = all.filter(x=>x.pct<-0.001).length;
+  const pa = all.map(x=>x.pct).filter(v=>v!=null);
+  const avgPct = pa.length ? pa.reduce((a,b)=>a+b,0)/pa.length : 0;
+
+  const plates = (RAW.plates||[]).map((p,i)=>({
+    rank:p.rank||i+1, name:p.name||'', code:p.code||'', pct:parsePct(p.pct), hot:p.hot_tag||p.hot||''
+  })).filter(p=>p.name);
+
+  M = {
+    lists, all, plates, N,
+    totalCount: all.length,
+    upCnt, downCnt, flatCnt: all.length-upCnt-downCnt,
+    limitCnt: all.filter(x=>x.limit).length,
+    floorCnt: all.filter(x=>x.floor).length,
+    avgPct,
+    fullCnt: all.filter(x=>x.appear>=N).length,
+    resonCnt: all.filter(x=>x.appear>=Math.max(2,N-1)).length
+  };
+  if(!S.eachKey && lists.length) S.eachKey = lists[0].key;
+}
+
+function renderSnap(){
+  document.getElementById('snap').innerHTML =
+    '<span>数据生成 <b>'+(RAW.generated||'—')+'</b></span>' +
+    '<span>'+M.N+' 个榜单 / '+M.totalCount+' 只</span>' +
+    (S.lastLive ? '<span>页面刷新 <b>'+S.lastLive+'</b></span>' : '');
+  const srcs = M.lists.map(L=>L.src).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');
+  document.getElementById('subTitle').textContent = srcs || '多源';
+}
+
+function renderStats(){
+  const c=(k,v,x,cls)=>'<div class="stat '+(cls||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="x">'+(x||'')+'</div></div>';
+  document.getElementById('stats').innerHTML =
+    c('覆盖标的', M.totalCount, M.N+' 个榜单合并去重') +
+    c('涨停家数', M.limitCnt, '任一源 ≥ 9.8%', 'up') +
+    c('跌停家数', M.floorCnt, '任一源 ≤ -9.8%', 'down') +
+    c('上涨 / 下跌', M.upCnt+' / '+M.downCnt, '平盘 '+M.flatCnt+' 只') +
+    c('平均涨幅', fmtPct(M.avgPct), '全池均值', M.avgPct>0?'up':'down') +
+    c('全榜覆盖', M.fullCnt, M.N+' 个榜单全部上榜') +
+    c('多榜共振', M.resonCnt, '≥' + Math.max(2,M.N-1) + ' 个榜单');
+}
+
+function th(k,label,cls){
+  const on = S.sortKey===k;
+  return '<th class="'+(cls||'')+(on?' act':'')+'" data-k="'+k+'" data-tip="'+(TIPS[k]||'')+'"><span>'+label+'</span><span class="ar">'+(on?(S.sortDir>0?'▲':'▼'):'↕')+'</span></th>';
+}
+function dots(n){
+  let s='<span class="dots">';
+  for(let i=0;i<M.N;i++) s += '<i class="dot'+(i<n?' ok':'')+'"></i>';
+  return s+'</span>';
+}
+function rankBadge(r){
+  const c = r===1?'top1':r===2?'top2':r===3?'top3':'';
+  return '<span class="rank '+c+'">'+r+'</span>';
+}
+function applyFilter(arr){
+  let out = arr;
+  if(S.filter==='limit') out = out.filter(x=>x.limit);
+  else if(S.filter==='up') out = out.filter(x=>x.pct>0.001);
+  else if(S.filter==='down') out = out.filter(x=>x.pct<-0.001);
+  else if(S.filter==='reson') out = out.filter(x=>(x.appear||0)>=Math.max(2,M.N-1));
+  if(S.q){
+    const kk = S.q.toLowerCase();
+    out = out.filter(x=>
+      (x.name||'').toLowerCase().includes(kk) ||
+      (x.code||'').toLowerCase().includes(kk) ||
+      (x.concepts||[]).some(c=>c.toLowerCase().includes(kk)));
+  }
+  return out;
+}
+function sortArr(a){
+  const d=S.sortDir, k=S.sortKey;
+  a.sort((x,y)=>{
+    let xv=x[k], yv=y[k];
+    if(k==='concepts'){ xv=(x.concepts||[]).join(''); yv=(y.concepts||[]).join(''); }
+    if(xv==null) xv = d>0?1e9:-1e9;
+    if(yv==null) yv = d>0?1e9:-1e9;
+    if(typeof xv==='string') return xv.localeCompare(yv)*d;
+    return (xv-yv)*d;
+  });
+  return a;
+}
+function detailRow(x){
+  let cells='';
+  M.lists.forEach(L=>{
+    const r = x.ranks[L.key];
+    if(r==null){
+      cells += '<div class="lcell miss"><div class="ln"><span>'+L.name+'</span></div><div class="lr">未上榜</div></div>';
+    }else{
+      const meta = x.meta[L.key]||{};
+      const bits=[];
+      if(meta.heat!=null) bits.push('热度 '+meta.heat);
+      if(meta.chg!=null && meta.chg!==0) bits.push('名次'+(meta.chg>0?'+':'')+meta.chg);
+      if(meta.popularity) bits.push(meta.popularity);
+      cells += '<div class="lcell"><div class="ln"><span>'+L.name+'</span><span>第 '+r+' 名</span></div>' +
+        '<div class="lr">'+r+'</div><div class="lp pct '+pctCls(x.pcts[L.key])+'">'+fmtPct(x.pcts[L.key])+'</div>' +
+        (bits.length?'<div class="lx">'+bits.join(' · ')+'</div>':'')+'</div>';
+    }
+  });
+  const spread = (x.pctMin!=null && x.pctMax!=null && Math.abs(x.pctMax-x.pctMin)>0.01)
+    ? '　多源涨幅区间 <b style="color:'+(x.pct>0?'var(--up)':'var(--down)')+'">'+fmtPct(x.pctMin)+' ~ '+fmtPct(x.pctMax)+'</b>' : '';
+  const cpts = x.concepts.length ? '<div class="cptlist">'+x.concepts.map(c=>'<span>'+c+'</span>').join('')+'</div>' : '';
+  return '<tr class="detail"><td colspan="10"><div class="dwrap">' +
+    '<div class="dhead"><b>'+x.name+'</b>　<span class="code">'+x.code+'</span>　上榜 '+x.appear+'/'+M.N+
+    '　最佳第 '+x.best+' 名　均位 '+x.avg.toFixed(1)+
+    '　名次标准差 '+x.sd.toFixed(1)+'　共识度 '+x.consensus+'　热度分 '+x.score.toFixed(1)+spread+'</div>' +
+    '<div class="grid7">'+cells+'</div>'+cpts+'</div></td></tr>';
+}
+
+function renderStockTable(rows){
+  if(!rows.length) return '<div class="empty">没有符合条件的数据</div>';
+  let h = '<table><thead><tr>' +
+    th('rank','#','l') + th('name','代码 / 名称','l') + th('score','热度分') +
+    th('appear','上榜数') + th('best','最佳') + th('avg','均位') +
+    th('consensus','共识度') + th('pct','涨跌幅') + th('concepts','概念','l hide-sm') +
+    '</tr></thead><tbody>';
+  rows.forEach((x,i)=>{
+    const tag = x.limit?'<span class="tag limit">涨停</span>': x.floor?'<span class="tag floor">跌停</span>':'';
+    const cpt = x.concepts.length ? x.concepts.slice(0,3).join(' · ') : '<span style="color:#c9d1de">—</span>';
+    h += '<tr>' +
+      '<td class="l">'+rankBadge(i+1)+'</td>' +
+      '<td class="l"><span class="code hide-sm">'+x.code+'</span><span class="name" data-open="'+x.code+'" data-tipstock="'+x.code+'">'+x.name+'</span>'+tag+'</td>' +
+      '<td><div class="barcell"><span class="bar"><i style="width:'+Math.max(3,x.score)+'%"></i></span><span class="score">'+x.score.toFixed(1)+'</span></div></td>' +
+      '<td>'+dots(x.appear)+' <b style="margin-left:3px">'+x.appear+'</b></td>' +
+      '<td>'+x.best+'</td><td>'+x.avg.toFixed(1)+'</td><td>'+x.consensus+'</td>' +
+      '<td class="pct '+pctCls(x.pct)+'">'+fmtPct(x.pct)+'</td>' +
+      '<td class="l hide-sm"><span class="cpt">'+cpt+'</span></td></tr>';
+    if(S.open.has(x.code)) h += detailRow(x);
+  });
+  return h + '</tbody></table>';
+}
+
+function renderPlate(){
+  let rows = sortArr(applyFilter(M.plates.map(p=>({name:p.name,pct:p.pct,rank:p.rank,hot:p.hot,appear:0}))));
+  if(!rows.length) return '<div class="empty">没有符合条件的数据</div>';
+  const sorted = M.plates.slice().sort((a,b)=>(b.pct||0)-(a.pct||0));
+  const maxAbs = Math.max.apply(null, M.plates.map(p=>Math.abs(p.pct||0))) || 1;
+  let h = '<table class="narrow"><thead><tr>' + th('rank','热榜名次','l') + th('name','概念板块','l') +
+    th('pct','板块涨幅') + th('hot','热度标记','l') + th('bar','强度') + '</tr></thead><tbody>';
+  rows.forEach(x=>{
+    const rk = sorted.findIndex(s=>s.name===x.name)+1;
+    h += '<tr><td class="l">'+rankBadge(x.rank)+'</td>' +
+      '<td class="l"><span class="name">'+x.name+'</span></td>' +
+      '<td class="pct '+pctCls(x.pct)+'">'+fmtPct(x.pct)+'</td>' +
+      '<td class="l"><span class="tag hot">'+(x.hot||'—')+'</span></td>' +
+      '<td><div class="barcell"><span class="bar"><i style="width:'+(Math.abs(x.pct||0)/maxAbs*100).toFixed(0)+'%"></i></span><span style="color:var(--sub);font-size:11px">涨幅第 '+rk+'</span></div></td></tr>';
+  });
+  return h + '</tbody></table>';
+}
+
+function renderEach(){
+  let h = '<div style="padding:10px 12px 4px"><div class="chips">' +
+    M.lists.map(L=>'<button class="fbtn'+(L.key===S.eachKey?' on':'')+'" data-each="'+L.key+'">'+L.name+' ('+L.len+')</button>').join('') +
+    '</div></div>';
+  const L = M.lists.find(x=>x.key===S.eachKey) || M.lists[0];
+  if(!L) return '<div class="empty">没有符合条件的数据</div>';
+  let rows = L.items.map(it=>{
+    const s = M.all.find(a=>a.code===it.code);
+    return s ? Object.assign({},s,{rank:it.rank,pct:it.pct}) : {rank:it.rank,code:it.code,name:it.name,pct:it.pct,appear:0,best:null,avg:null,score:0,ranks:{},pcts:{},meta:{},concepts:[],limit:false,floor:false};
+  });
+  rows = sortArr(applyFilter(rows));
+  h += '<table><thead><tr>' + th('rank','名次','l') + th('name','代码 / 名称','l') +
+    th('pct','涨跌幅') + th('appear','多榜覆盖') + th('best','最佳') + th('avg','均位') +
+    th('score','综合热度') + th('concepts','概念','l hide-sm') + '</tr></thead><tbody>';
+  rows.forEach(x=>{
+    const tag = x.limit?'<span class="tag limit">涨停</span>': x.floor?'<span class="tag floor">跌停</span>':'';
+    h += '<tr><td class="l">'+rankBadge(x.rank)+'</td>' +
+      '<td class="l"><span class="code hide-sm">'+x.code+'</span><span class="name" data-open="'+x.code+'" data-tipstock="'+x.code+'">'+x.name+'</span>'+tag+'</td>' +
+      '<td class="pct '+pctCls(x.pct)+'">'+fmtPct(x.pct)+'</td>' +
+      '<td>'+dots(x.appear)+' <b style="margin-left:3px">'+x.appear+'</b></td>' +
+      '<td>'+(x.best||'-')+'</td><td>'+(x.avg?x.avg.toFixed(1):'-')+'</td>' +
+      '<td><span class="score">'+(x.score||0).toFixed(1)+'</span></td>' +
+      '<td class="l hide-sm"><span class="cpt">'+(x.concepts||[]).slice(0,3).join(' · ')+'</span></td></tr>';
+    if(S.open.has(x.code)){
+      const full = M.all.find(a=>a.code===x.code);
+      if(full) h += detailRow(full);
+    }
+  });
+  return h + '</tbody></table>';
+}
+
+function renderAbout(){
+  const L = M.lists.map(x=>'<li>'+x.name+'（'+x.src+'，'+x.len+' 只）</li>').join('');
+  const err = RAW.errors && Object.keys(RAW.errors).length
+    ? '<p>本次抓取部分失败：'+Object.entries(RAW.errors).map(([k,v])=>k+'：'+v).join('；')+'</p>' : '';
+  return '<div class="note">' +
+  '<h4>数据来源：直接抓源站</h4>' +
+  '<ul>'+L+'</ul>' + err +
+  '<p>页面不再依赖任何第三方汇总站，代码、名称、涨幅全部来自各站点自己的接口，涨幅取各源中位数并标注区间。雪球免登录接口只返回前 8 名，所以它更像「情绪样本」而不是完整榜单；同花顺会附带概念标签和「持续上榜」这类热度标记，已在展开详情里显示。</p>' +
+  '<h4>指标口径</h4>' +
+  '<p><b>上榜数</b>：在 '+M.N+' 个榜单里出现在几个，点阵图直观看覆盖广度。<br>' +
+  '<b>热度分</b>：按各榜权重（同花顺24小时 40%、东方财富 40%、同花顺1小时 10%、雪球 10%）与名次位置加权求和后归一化到 0–100。<br>' +
+  '<b>共识度</b>：由各榜名次标准差反推，100 表示各站给的位次几乎一致（真热度），数值低说明平台分歧大。<br>' +
+  '<b>涨停 / 跌停</b>：任一源涨幅 ≥9.8%（≤-9.8%）即标记，避免中位数把涨跌停抹平。</p>' +
+  '<h4>刷新机制</h4>' +
+  '<p>当天页面每 5 分钟尝试重新读取同目录的 <code>data.json</code>，右上「刷新」可手动触发。这个文件由 <code>fetch_hots.py</code> 生成，同时按天覆盖写入 <code>history/YYYY-MM-DD/data.json</code>。切换到历史日期时，页面只读取对应日期的历史快照。<br>' +
+  '浏览器不允许直接跨域调用同花顺/东财/雪球的接口，所以抓取必须由脚本在服务端或本地完成。持续更新请运行 <code>py -3 fetch_hots.py --loop</code>。人气榜源站不提供回看，历史只能来自当天已经保存的快照。</p>' +
+  '<h4>几个可以直接用的看法</h4>' +
+  '<ul>' +
+  '<li><b>多榜共振</b>：上榜数接近满格且共识度高 —— 多个平台同时关注，不是单一站点的情绪。</li>' +
+  '<li><b>榜单分歧</b>：名次标准差大但上榜不少 —— 有人猛推、有人不认，博弈空间大也最容易伤人。</li>' +
+  '<li><b>冷榜高涨幅</b>：涨幅靠前但只上 1 个榜，属于刚启动、情绪尚未扩散。</li>' +
+  '<li><b>概念板块</b>：个股热度前列若密集落在同一概念，那个方向当天就是主线。</li>' +
+  '</ul></div>';
+}
+
+const viewEl = document.getElementById('view');
+function render(){
+  let html='', hint='';
+  if(!M.all.length && S.tab!=='about' && S.tab!=='plate'){
+    viewEl.innerHTML = '<div class="empty">暂无数据。请先运行 fetch_hots.py 生成 data.json，再用本地静态服务打开本页。</div>';
+    document.getElementById('hint').textContent = '';
+    renderSnap();
+    return;
+  }
+  if(S.tab==='comp'){
+    const rows = sortArr(applyFilter(M.all.slice()));
+    html = renderStockTable(rows); hint = '共 '+rows.length+' 只';
+  }else if(S.tab==='reson'){
+    const rows = sortArr(applyFilter(M.all.filter(x=>x.appear>=Math.max(2,M.N-1))));
+    html = renderStockTable(rows); hint = '≥'+Math.max(2,M.N-1)+' 榜共振 '+rows.length+' 只';
+  }else if(S.tab==='diverge'){
+    const rows = sortArr(applyFilter(M.all.filter(x=>x.appear>=2)));
+    html = renderStockTable(rows); hint = '≥2 榜 · 按分歧度排序 '+rows.length+' 只';
+  }else if(S.tab==='plate'){
+    html = renderPlate(); hint = '同花顺概念热度 '+M.plates.length+' 个';
+  }else if(S.tab==='each'){
+    html = renderEach(); hint = '单榜全量名次';
+  }else{
+    html = renderAbout();
+  }
+  viewEl.innerHTML = html;
+  document.getElementById('hint').textContent = hint;
+  if(S.tab==='each'){
+    viewEl.querySelectorAll('[data-each]').forEach(b=>b.addEventListener('click',()=>{
+      S.eachKey = b.dataset.each; S.sortKey='rank'; S.sortDir=1; render();
+    }));
+  }
+  renderSnap();
+}
+
+const tabsEl = document.getElementById('tabs');
+tabsEl.innerHTML = TABS.map(t=>'<div class="tab'+(t.id===S.tab?' on':'')+'" data-t="'+t.id+'">'+t.label+'</div>').join('');
+tabsEl.addEventListener('click', e=>{
+  const d = e.target.closest('.tab'); if(!d) return;
+  S.tab = d.dataset.t;
+  [...tabsEl.children].forEach(c=>c.classList.toggle('on', c.dataset.t===S.tab));
+  S.filter='all'; S.q='';
+  S.sortKey = ({comp:'score', reson:'appear', diverge:'sd', each:'rank', plate:'rank'})[S.tab] || 'score';
+  S.sortDir = (S.tab==='each'||S.tab==='plate') ? 1 : -1;
+  document.getElementById('q').value='';
+  document.querySelectorAll('.fbtn[data-f]').forEach(b=>b.classList.toggle('on', b.dataset.f==='all'));
+  render();
+});
+document.querySelectorAll('.fbtn[data-f]').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    S.filter = b.dataset.f;
+    document.querySelectorAll('.fbtn[data-f]').forEach(x=>x.classList.toggle('on', x===b));
+    render();
+  });
+});
+document.getElementById('q').addEventListener('input', e=>{ S.q = e.target.value.trim(); render(); });
+document.getElementById('csv').addEventListener('click', exportCSV);
+
+viewEl.addEventListener('click', e=>{
+  const thEl = e.target.closest('th[data-k]');
+  if(thEl){
+    const k = thEl.dataset.k;
+    if(S.sortKey===k) S.sortDir = -S.sortDir;
+    else { S.sortKey = k; S.sortDir = (k==='rank'||k==='avg'||k==='best'||k==='sd')?1:-1; }
+    render(); return;
+  }
+  const nm = e.target.closest('[data-open]');
+  if(nm){
+    const n = nm.dataset.open;
+    if(S.open.has(n)) S.open.delete(n); else S.open.add(n);
+    render();
+  }
+});
+
+const toastEl = document.getElementById('toast');
+let toastTimer=null;
+function toast(msg, type){
+  toastEl.textContent = msg;
+  toastEl.className = 'toast show ' + (type||'');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{ toastEl.className='toast '+(type||''); }, 4200);
+}
+
+async function fetchLive(){
+  const ctl = new AbortController();
+  const t = setTimeout(()=>ctl.abort(), 6000);
+  const file = S.pickToday ? DATA_FILE : historyFile(S.pickDate);
+  try{
+    const r = await fetch(file + '?t=' + Date.now(), {cache:'no-store', signal:ctl.signal});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const j = await r.json();
+    if(!j || !Array.isArray(j.lists) || !j.lists.length) throw new Error('数据结构不符');
+    return j;
+  } finally { clearTimeout(t); }
+}
+
+function setLoading(on){
+  const btn = document.getElementById('refreshBtn');
+  btn.classList.toggle('loading', on);
+  btn.disabled = on;
+  document.getElementById('refreshTxt').textContent = on ? '刷新中' : '刷新';
+}
+
+async function refresh(manual){
+  if(S.loading) return;
+  S.loading = true; setLoading(true);
+  let data = null;
+  try{ data = await fetchLive(); }catch(e){ data = null; }
+  S.loading = false; setLoading(false);
+  if(data){
+    RAW = data;
+    S.open.clear();
+    compute(); renderStats(); render();
+    S.lastLive = new Date().toTimeString().slice(0,8);
+    S.liveOK = true;
+    renderSnap();
+    if(manual) toast('已刷新，数据生成于 ' + (RAW.generated||'最新'), 'ok');
+  }else{
+    const miss = S.pickToday
+      ? '读取 data.json 失败：请确认已运行 fetch_hots.py，并用 http://localhost:8000 打开本页。'
+      : (S.pickDate + ' 没有本地人气榜快照。请在当天运行 fetch_hots.py，历史只能来自已保存的快照。');
+    if(manual || !S.pickToday){
+      RAW = { generated: '', lists: [], plates: [] };
+      S.liveOK = false;
+      compute(); renderStats();
+      viewEl.innerHTML = '<div class="empty">' + miss + '</div>';
+      document.getElementById('hint').textContent = '';
+      renderSnap();
+    }
+    if(manual) toast(miss, 'err');
+    else if(!S.liveOK && S.pickToday){
+      viewEl.innerHTML = '<div class="empty">读取 data.json 失败。请先运行 fetch_hots.py，再执行 python -m http.server 8000。</div>';
+    }
+  }
+  resetCountdown();
+}
+
+function resetCountdown(){ S.nextAt = Date.now() + REFRESH_MS; }
+function tick(){
+  if(!S.pickToday){ document.getElementById('cd').textContent='历史'; return; }
+  if(!S.auto){ document.getElementById('cd').textContent='已暂停'; return; }
+  const left = Math.max(0, S.nextAt - Date.now());
+  const m = String(Math.floor(left/60000)).padStart(2,'0');
+  const s = String(Math.floor(left%60000/1000)).padStart(2,'0');
+  document.getElementById('cd').textContent = m+':'+s;
+  if(left<=0){ resetCountdown(); refresh(false); }
+}
+setInterval(tick, 1000);
+
+document.getElementById('refreshBtn').addEventListener('click', ()=>refresh(true));
+document.getElementById('autoBtn').addEventListener('click', ()=>{
+  S.auto = !S.auto;
+  document.getElementById('autoBtn').classList.toggle('on', S.auto);
+  if(S.auto) resetCountdown();
+  tick();
+});
+(function initDatePicker(){
+  const dp = document.getElementById('datePicker');
+  const today = todayPretty();
+  dp.value = today;
+  dp.max = today;
+  S.pickDate = today;
+  S.pickToday = true;
+  dp.addEventListener('change', ()=>{
+    const v = dp.value || todayPretty();
+    S.pickDate = v;
+    S.pickToday = (v === todayPretty());
+    S.liveOK = false;
+    refresh(true);
+    tick();
+  });
+})();
+
+function exportCSV(){
+  let head, rows;
+  if(S.tab==='plate'){
+    head=['板块','板块涨幅','热度标记','热榜名次'];
+    rows=M.plates.map(p=>[p.name,fmtPct(p.pct),p.hot,p.rank]);
+  }else{
+    head=['排名','代码','名称','热度分','上榜数','最佳名次','平均名次','共识度','涨跌幅','概念'];
+    rows=M.all.map((x,i)=>[i+1,x.code,x.name,x.score,x.appear,x.best,x.avg.toFixed(1),x.consensus,fmtPct(x.pct),x.concepts.join('/')]);
+  }
+  const csv='\ufeff'+[head].concat(rows).map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='人气榜汇总_'+S.tab+'_'+(S.pickDate || todayPretty())+'.csv';
+  a.click();
+}
+
+const tipEl = document.createElement('div');
+tipEl.id = 'tip';
+document.body.appendChild(tipEl);
+function tipMove(ev){
+  const pad = 12;
+  const r = tipEl.getBoundingClientRect();
+  let x = ev.clientX + 16, y = ev.clientY + 18;
+  if(x + r.width > window.innerWidth - pad) x = ev.clientX - r.width - 16;
+  if(y + r.height > window.innerHeight - pad) y = ev.clientY - r.height - 18;
+  tipEl.style.left = Math.max(pad, x) + 'px';
+  tipEl.style.top = Math.max(pad, y) + 'px';
+}
+function tipShow(html, ev){
+  tipEl.innerHTML = html;
+  tipEl.classList.add('show');
+  tipMove(ev);
+}
+function tipHide(){ tipEl.classList.remove('show'); }
+function stockTipHTML(code){
+  const x = M.all.find(a=>a.code===code);
+  if(!x) return '';
+  const rows = M.lists.map(L=>{
+    const r = x.ranks[L.key];
+    if(r==null) return '<div class="tr miss"><span>'+L.name+'</span><span>未上榜</span></div>';
+    const meta = x.meta[L.key] || {};
+    const chg = (meta.chg!=null && meta.chg!==0) ? ' ('+(meta.chg>0?'+':'')+meta.chg+')' : '';
+    return '<div class="tr"><span>'+L.name+'</span><span>第 '+r+' 名'+chg+'</span></div>';
+  }).join('');
+  return '<div class="h">'+x.name+' <span class="m">'+x.code+'</span></div>' +
+    '<div class="m">上榜 '+x.appear+'/'+M.N+' · 热度分 '+x.score.toFixed(1)+' · 共识度 '+x.consensus+'</div>' + rows;
+}
+document.addEventListener('mousemove', ev=>{
+  const thEl = ev.target.closest && ev.target.closest('th[data-tip]');
+  const nm = ev.target.closest && ev.target.closest('[data-tipstock]');
+  if(thEl && thEl.dataset.tip){ tipShow(thEl.dataset.tip, ev); return; }
+  if(nm){ tipShow(stockTipHTML(nm.dataset.tipstock), ev); return; }
+  tipHide();
+});
+document.addEventListener('mouseleave', tipHide);
+
+compute();
+renderStats();
+render();
+tick();
+refresh(false);
+</script>
+</body>
+</html>
