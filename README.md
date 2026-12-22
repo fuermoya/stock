@@ -56,10 +56,10 @@ py -3 fetch_all.py --loop
 另开一个终端：
 
 ```text
-py -3 -m http.server 8000
+py -3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-浏览器访问 [http://localhost:8000](http://localhost:8000)。顶部「人气榜 / 涨停监控」可切换。两个页面都可以选日期：当天读取根目录最新 JSON，并每 5 分钟重新读取一次；历史日期只读取 `history/YYYY-MM-DD/` 里的快照。
+浏览器访问 [http://localhost:8000](http://localhost:8000)。`--bind 127.0.0.1` 只允许本机访问。顶部「人气榜 / 涨停监控」可切换。两个页面都可以选日期：当天读取根目录最新 JSON，并每 5 分钟重新读取一次；历史日期只读取 `history/YYYY-MM-DD/` 里的快照。
 
 如果所选历史日期没有本地快照：
 

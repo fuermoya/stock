@@ -485,6 +485,16 @@ function esc(s){
     {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]
   ));
 }
+function fmtSignedPct(v, digits){
+  const n = Number(v);
+  if(!Number.isFinite(n)) return '—';
+  return (n > 0 ? '+' : '') + n.toFixed(digits == null ? 2 : digits) + '%';
+}
+function csvCell(v){
+  let s = String(v == null ? '' : v);
+  if(/^[=+\-@]/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
 function isTradingTime(){
   const d = new Date();
   const w = d.getDay();
@@ -964,7 +974,7 @@ function renderRows(list){
     return '<tr>'
       + '<td class="c-code"><a href="' + url + '" target="_blank" rel="noopener">' + esc(r.code) + '</a></td>'
       + '<td><div class="c-name"><span class="nm">' + esc(r.name) + '</span>' + badge + zhaBadge + '</div></td>'
-      + '<td class="c-pct num"><span>+' + r.zdp.toFixed(2) + '%</span></td>'
+      + '<td class="c-pct num"><span>' + fmtSignedPct(r.zdp) + '</span></td>'
       + '<td class="c-mv num"><span class="main">' + fmtMV(r.tshare) + '</span>'
         + '<span class="sub col-sub">流通 ' + fmtMV(r.ltsz) + '</span></td>'
       + '<td class="reason-cell' + hasTip + '" data-code="' + esc(r.code) + '"><span class="sector'
@@ -1067,21 +1077,29 @@ function updateStatusMeta(){
 function setLoadingUI(on){
   $('refreshIcon').className = on ? 'spin' : '';
   $('refreshBtn').disabled = on;
+  $('datePicker').disabled = on;
   if(on){ $('nextText').textContent = '正在读取数据…'; }
 }
 function scheduleNext(){
+  if(!STATE.pickToday){
+    STATE.nextAt = 0;
+    $('nextText').textContent = '历史快照 · 不自动刷新';
+    updateStatusMeta();
+    return;
+  }
   STATE.nextAt = Date.now() + REFRESH_MS;
   updateStatusMeta();
 }
 setInterval(() => {
+  if(!STATE.pickToday){
+    $('nextText').textContent = '历史快照 · 不自动刷新';
+    return;
+  }
   if(!STATE.nextAt) return;
   let left = Math.round((STATE.nextAt - Date.now()) / 1000);
   if(left < 0) left = 0;
   $('nextText').innerHTML = left > 0 ? '<b>' + left + 's</b> 后重新读取本地数据' : '准备刷新…';
-  if(left <= 0 && !STATE.loading){
-    if(STATE.pickToday) load(false);
-    else scheduleNext();
-  }
+  if(left <= 0 && !STATE.loading) load(false);
 }, 1000);
 
 function applySnapshot(payload, source){
@@ -1255,15 +1273,15 @@ function exportCSV(){
   const list = filterSort(STATE.rows);
   if(!list.length){ alert('当前没有可导出的数据'); return; }
   const head = ['股票代码','名称','涨幅(%)','总市值(亿)','流通市值(亿)','涨停原因','首次涨停时间','最后封板时间','封单金额(亿元)','连板状态'];
-  const lines = [head.join(',')];
+  const lines = [head.map(csvCell).join(',')];
   list.forEach(r => {
     lines.push([
-      r.code, '"' + r.name + '"', r.zdp.toFixed(2),
+      r.code, r.name, r.zdp.toFixed(2),
       (r.tshare/1e8).toFixed(2), (r.ltsz/1e8).toFixed(2),
-      '"' + r.reason + '"',
+      r.reason,
       fmtTime(r.fbt), fmtTime(r.lbt),
-      (r.fund/1e8).toFixed(3), '"' + r.highDays + '"'
-    ].join(','));
+      (r.fund/1e8).toFixed(3), r.highDays
+    ].map(csvCell).join(','));
   });
   const blob = new Blob(['\ufeff' + lines.join('\n')], {type:'text/csv;charset=utf-8'});
   const a = document.createElement('a');
@@ -1278,7 +1296,9 @@ function exportCSV(){
 (function init(){
   const dp = $('datePicker');
   const td0 = new Date();
-  dp.value = td0.getFullYear() + '-' + pad(td0.getMonth()+1) + '-' + pad(td0.getDate());
+  const todayPretty = td0.getFullYear() + '-' + pad(td0.getMonth()+1) + '-' + pad(td0.getDate());
+  dp.value = todayPretty;
+  dp.max = todayPretty;
   STATE.pickDate = todayStr();
   STATE.viewDate = todayStr();
   STATE.pickToday = true;

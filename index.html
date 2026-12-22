@@ -83,6 +83,7 @@ tbody tr:hover{background:var(--hover)}
 .dots{display:inline-flex;gap:2px;vertical-align:middle}
 .dot{width:6px;height:6px;border-radius:2px;background:#dfe4ee}
 .dot.ok{background:linear-gradient(180deg,#f0663f,#d13b2a)}
+.dot.down{background:linear-gradient(180deg,#34d399,#0a9b62)}
 .barcell{display:flex;align-items:center;gap:6px;justify-content:flex-end}
 .bar{width:56px;height:6px;border-radius:3px;background:#eef1f7;overflow:hidden;flex:none}
 .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#ffb020,#e8590c)}
@@ -177,7 +178,7 @@ table.narrow thead th:nth-child(2){width:auto;text-align:left}
     <div class="tbox" id="view"><div class="empty">正在读取 data.json…</div></div>
     <div class="legend">
       <span><i class="dot ok"></i> 红= 上涨 / 涨停</span>
-      <span><i class="dot"></i> 绿= 下跌 / 跌停</span>
+      <span><i class="dot down"></i> 绿= 下跌 / 跌停</span>
       <span>在榜</span>
       <span>未上榜</span>
       <span>点表头排序 · 点股票名展开各榜名次</span>
@@ -229,6 +230,21 @@ const TABS = [
 ];
 let M = { lists:[], all:[], plates:[], N:0, totalCount:0, upCnt:0, downCnt:0, flatCnt:0, limitCnt:0, floorCnt:0, avgPct:0, fullCnt:0, resonCnt:0 };
 
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+    {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]
+  ));
+}
+function codeDigits(code){
+  return String(code || '').toUpperCase().replace(/^(SH|SZ|BJ)/, '');
+}
+function limitThreshold(code, name){
+  const c = codeDigits(code);
+  if(String(code || '').toUpperCase().startsWith('BJ') || /^(43|83|87|88|920)/.test(c)) return 29.8;
+  if(/^(300|301|688|689)/.test(c)) return 19.8;
+  if(/ST/i.test(name || '')) return 4.8;
+  return 9.8;
+}
 function parsePct(v){
   if(v==null || v==='') return null;
   const n = Number(v);
@@ -293,8 +309,9 @@ function compute(){
   const maxRaw = Math.max.apply(null, all.map(x=>x.raw).concat([0])) || 1;
   all.forEach(x=>{
     x.score = Math.round(x.raw/maxRaw*1000)/10;
-    x.limit = (x.pct!=null && x.pct>=9.8) || (x.pctMax!=null && x.pctMax>=9.8);
-    x.floor = (x.pct!=null && x.pct<=-9.8) || (x.pctMin!=null && x.pctMin<=-9.8);
+    const th = limitThreshold(x.code, x.name);
+    x.limit = (x.pct!=null && x.pct>=th) || (x.pctMax!=null && x.pctMax>=th);
+    x.floor = (x.pct!=null && x.pct<=-th) || (x.pctMin!=null && x.pctMin<=-th);
   });
   all.sort((a,b)=>b.raw-a.raw);
   all.forEach((x,i)=>{ x.rank = i+1; });
@@ -305,7 +322,8 @@ function compute(){
   const avgPct = pa.length ? pa.reduce((a,b)=>a+b,0)/pa.length : 0;
 
   const plates = (RAW.plates||[]).map((p,i)=>({
-    rank:p.rank||i+1, name:p.name||'', code:p.code||'', pct:parsePct(p.pct), hot:p.hot_tag||p.hot||''
+    rank:p.rank||i+1, name:p.name||'', code:p.code||'', pct:parsePct(p.pct), hot:p.hot_tag||p.hot||'',
+    bar: Math.abs(parsePct(p.pct) || 0)
   })).filter(p=>p.name);
 
   M = {
@@ -334,8 +352,8 @@ function renderStats(){
   const c=(k,v,x,cls)=>'<div class="stat '+(cls||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="x">'+(x||'')+'</div></div>';
   document.getElementById('stats').innerHTML =
     c('覆盖标的', M.totalCount, M.N+' 个榜单合并去重') +
-    c('涨停家数', M.limitCnt, '任一源 ≥ 9.8%', 'up') +
-    c('跌停家数', M.floorCnt, '任一源 ≤ -9.8%', 'down') +
+    c('涨停家数', M.limitCnt, '按主板/创业板/科创板/北交所幅度', 'up') +
+    c('跌停家数', M.floorCnt, '按对应板块跌停幅度', 'down') +
     c('上涨 / 下跌', M.upCnt+' / '+M.downCnt, '平盘 '+M.flatCnt+' 只') +
     c('平均涨幅', fmtPct(M.avgPct), '全池均值', M.avgPct>0?'up':'down') +
     c('全榜覆盖', M.fullCnt, M.N+' 个榜单全部上榜') +
@@ -387,23 +405,23 @@ function detailRow(x){
   M.lists.forEach(L=>{
     const r = x.ranks[L.key];
     if(r==null){
-      cells += '<div class="lcell miss"><div class="ln"><span>'+L.name+'</span></div><div class="lr">未上榜</div></div>';
+      cells += '<div class="lcell miss"><div class="ln"><span>'+esc(L.name)+'</span></div><div class="lr">未上榜</div></div>';
     }else{
       const meta = x.meta[L.key]||{};
       const bits=[];
       if(meta.heat!=null) bits.push('热度 '+meta.heat);
       if(meta.chg!=null && meta.chg!==0) bits.push('名次'+(meta.chg>0?'+':'')+meta.chg);
-      if(meta.popularity) bits.push(meta.popularity);
-      cells += '<div class="lcell"><div class="ln"><span>'+L.name+'</span><span>第 '+r+' 名</span></div>' +
+      if(meta.popularity) bits.push(esc(meta.popularity));
+      cells += '<div class="lcell"><div class="ln"><span>'+esc(L.name)+'</span><span>第 '+r+' 名</span></div>' +
         '<div class="lr">'+r+'</div><div class="lp pct '+pctCls(x.pcts[L.key])+'">'+fmtPct(x.pcts[L.key])+'</div>' +
         (bits.length?'<div class="lx">'+bits.join(' · ')+'</div>':'')+'</div>';
     }
   });
   const spread = (x.pctMin!=null && x.pctMax!=null && Math.abs(x.pctMax-x.pctMin)>0.01)
     ? '　多源涨幅区间 <b style="color:'+(x.pct>0?'var(--up)':'var(--down)')+'">'+fmtPct(x.pctMin)+' ~ '+fmtPct(x.pctMax)+'</b>' : '';
-  const cpts = x.concepts.length ? '<div class="cptlist">'+x.concepts.map(c=>'<span>'+c+'</span>').join('')+'</div>' : '';
-  return '<tr class="detail"><td colspan="10"><div class="dwrap">' +
-    '<div class="dhead"><b>'+x.name+'</b>　<span class="code">'+x.code+'</span>　上榜 '+x.appear+'/'+M.N+
+  const cpts = x.concepts.length ? '<div class="cptlist">'+x.concepts.map(c=>'<span>'+esc(c)+'</span>').join('')+'</div>' : '';
+  return '<tr class="detail"><td colspan="9"><div class="dwrap">' +
+    '<div class="dhead"><b>'+esc(x.name)+'</b>　<span class="code">'+esc(x.code)+'</span>　上榜 '+x.appear+'/'+M.N+
     '　最佳第 '+x.best+' 名　均位 '+x.avg.toFixed(1)+
     '　名次标准差 '+x.sd.toFixed(1)+'　共识度 '+x.consensus+'　热度分 '+x.score.toFixed(1)+spread+'</div>' +
     '<div class="grid7">'+cells+'</div>'+cpts+'</div></td></tr>';
@@ -418,10 +436,10 @@ function renderStockTable(rows){
     '</tr></thead><tbody>';
   rows.forEach((x,i)=>{
     const tag = x.limit?'<span class="tag limit">涨停</span>': x.floor?'<span class="tag floor">跌停</span>':'';
-    const cpt = x.concepts.length ? x.concepts.slice(0,3).join(' · ') : '<span style="color:#c9d1de">—</span>';
+    const cpt = x.concepts.length ? esc(x.concepts.slice(0,3).join(' · ')) : '<span style="color:#c9d1de">—</span>';
     h += '<tr>' +
       '<td class="l">'+rankBadge(i+1)+'</td>' +
-      '<td class="l"><span class="code hide-sm">'+x.code+'</span><span class="name" data-open="'+x.code+'" data-tipstock="'+x.code+'">'+x.name+'</span>'+tag+'</td>' +
+      '<td class="l"><span class="code hide-sm">'+esc(x.code)+'</span><span class="name" data-open="'+esc(x.code)+'" data-tipstock="'+esc(x.code)+'">'+esc(x.name)+'</span>'+tag+'</td>' +
       '<td><div class="barcell"><span class="bar"><i style="width:'+Math.max(3,x.score)+'%"></i></span><span class="score">'+x.score.toFixed(1)+'</span></div></td>' +
       '<td>'+dots(x.appear)+' <b style="margin-left:3px">'+x.appear+'</b></td>' +
       '<td>'+x.best+'</td><td>'+x.avg.toFixed(1)+'</td><td>'+x.consensus+'</td>' +
@@ -432,8 +450,38 @@ function renderStockTable(rows){
   return h + '</tbody></table>';
 }
 
+function plateRows(){
+  let rows = M.plates.map(p=>({name:p.name,pct:p.pct,rank:p.rank,hot:p.hot,bar:p.bar||0}));
+  if(S.q){
+    const kk = S.q.toLowerCase();
+    rows = rows.filter(x => (x.name||'').toLowerCase().includes(kk));
+  }
+  return sortArr(rows);
+}
+function eachRows(){
+  const L = M.lists.find(x=>x.key===S.eachKey) || M.lists[0];
+  if(!L) return [];
+  const rows = L.items.map(it=>{
+    const s = M.all.find(a=>a.code===it.code);
+    if(s) return Object.assign({}, s, {rank:it.rank, pct:it.pct});
+    const th = limitThreshold(it.code, it.name);
+    return {
+      rank:it.rank, code:it.code, name:it.name, pct:it.pct, appear:0, best:null, avg:null,
+      score:0, ranks:{}, pcts:{}, meta:{}, concepts:it.concepts||[],
+      limit: it.pct!=null && it.pct>=th, floor: it.pct!=null && it.pct<=-th
+    };
+  });
+  return sortArr(applyFilter(rows));
+}
+function currentStockRows(){
+  if(S.tab==='reson') return sortArr(applyFilter(M.all.filter(x=>x.appear>=Math.max(2,M.N-1))));
+  if(S.tab==='diverge') return sortArr(applyFilter(M.all.filter(x=>x.appear>=2)));
+  if(S.tab==='each') return eachRows();
+  return sortArr(applyFilter(M.all.slice()));
+}
+
 function renderPlate(){
-  let rows = sortArr(applyFilter(M.plates.map(p=>({name:p.name,pct:p.pct,rank:p.rank,hot:p.hot,appear:0}))));
+  const rows = plateRows();
   if(!rows.length) return '<div class="empty">没有符合条件的数据</div>';
   const sorted = M.plates.slice().sort((a,b)=>(b.pct||0)-(a.pct||0));
   const maxAbs = Math.max.apply(null, M.plates.map(p=>Math.abs(p.pct||0))) || 1;
@@ -442,9 +490,9 @@ function renderPlate(){
   rows.forEach(x=>{
     const rk = sorted.findIndex(s=>s.name===x.name)+1;
     h += '<tr><td class="l">'+rankBadge(x.rank)+'</td>' +
-      '<td class="l"><span class="name">'+x.name+'</span></td>' +
+      '<td class="l"><span class="name">'+esc(x.name)+'</span></td>' +
       '<td class="pct '+pctCls(x.pct)+'">'+fmtPct(x.pct)+'</td>' +
-      '<td class="l"><span class="tag hot">'+(x.hot||'—')+'</span></td>' +
+      '<td class="l"><span class="tag hot">'+esc(x.hot||'—')+'</span></td>' +
       '<td><div class="barcell"><span class="bar"><i style="width:'+(Math.abs(x.pct||0)/maxAbs*100).toFixed(0)+'%"></i></span><span style="color:var(--sub);font-size:11px">涨幅第 '+rk+'</span></div></td></tr>';
   });
   return h + '</tbody></table>';
@@ -452,27 +500,22 @@ function renderPlate(){
 
 function renderEach(){
   let h = '<div style="padding:10px 12px 4px"><div class="chips">' +
-    M.lists.map(L=>'<button class="fbtn'+(L.key===S.eachKey?' on':'')+'" data-each="'+L.key+'">'+L.name+' ('+L.len+')</button>').join('') +
+    M.lists.map(L=>'<button class="fbtn'+(L.key===S.eachKey?' on':'')+'" data-each="'+esc(L.key)+'">'+esc(L.name)+' ('+L.len+')</button>').join('') +
     '</div></div>';
-  const L = M.lists.find(x=>x.key===S.eachKey) || M.lists[0];
-  if(!L) return '<div class="empty">没有符合条件的数据</div>';
-  let rows = L.items.map(it=>{
-    const s = M.all.find(a=>a.code===it.code);
-    return s ? Object.assign({},s,{rank:it.rank,pct:it.pct}) : {rank:it.rank,code:it.code,name:it.name,pct:it.pct,appear:0,best:null,avg:null,score:0,ranks:{},pcts:{},meta:{},concepts:[],limit:false,floor:false};
-  });
-  rows = sortArr(applyFilter(rows));
+  const rows = eachRows();
+  if(!rows.length) return h + '<div class="empty">没有符合条件的数据</div>';
   h += '<table><thead><tr>' + th('rank','名次','l') + th('name','代码 / 名称','l') +
     th('pct','涨跌幅') + th('appear','多榜覆盖') + th('best','最佳') + th('avg','均位') +
     th('score','综合热度') + th('concepts','概念','l hide-sm') + '</tr></thead><tbody>';
   rows.forEach(x=>{
     const tag = x.limit?'<span class="tag limit">涨停</span>': x.floor?'<span class="tag floor">跌停</span>':'';
     h += '<tr><td class="l">'+rankBadge(x.rank)+'</td>' +
-      '<td class="l"><span class="code hide-sm">'+x.code+'</span><span class="name" data-open="'+x.code+'" data-tipstock="'+x.code+'">'+x.name+'</span>'+tag+'</td>' +
+      '<td class="l"><span class="code hide-sm">'+esc(x.code)+'</span><span class="name" data-open="'+esc(x.code)+'" data-tipstock="'+esc(x.code)+'">'+esc(x.name)+'</span>'+tag+'</td>' +
       '<td class="pct '+pctCls(x.pct)+'">'+fmtPct(x.pct)+'</td>' +
       '<td>'+dots(x.appear)+' <b style="margin-left:3px">'+x.appear+'</b></td>' +
       '<td>'+(x.best||'-')+'</td><td>'+(x.avg?x.avg.toFixed(1):'-')+'</td>' +
       '<td><span class="score">'+(x.score||0).toFixed(1)+'</span></td>' +
-      '<td class="l hide-sm"><span class="cpt">'+(x.concepts||[]).slice(0,3).join(' · ')+'</span></td></tr>';
+      '<td class="l hide-sm"><span class="cpt">'+esc((x.concepts||[]).slice(0,3).join(' · '))+'</span></td></tr>';
     if(S.open.has(x.code)){
       const full = M.all.find(a=>a.code===x.code);
       if(full) h += detailRow(full);
@@ -482,9 +525,9 @@ function renderEach(){
 }
 
 function renderAbout(){
-  const L = M.lists.map(x=>'<li>'+x.name+'（'+x.src+'，'+x.len+' 只）</li>').join('');
+  const L = M.lists.map(x=>'<li>'+esc(x.name)+'（'+esc(x.src)+'，'+x.len+' 只）</li>').join('');
   const err = RAW.errors && Object.keys(RAW.errors).length
-    ? '<p>本次抓取部分失败：'+Object.entries(RAW.errors).map(([k,v])=>k+'：'+v).join('；')+'</p>' : '';
+    ? '<p>本次抓取部分失败：'+Object.entries(RAW.errors).map(([k,v])=>esc(k)+'：'+esc(v)).join('；')+'</p>' : '';
   return '<div class="note">' +
   '<h4>数据来源：直接抓源站</h4>' +
   '<ul>'+L+'</ul>' + err +
@@ -493,10 +536,10 @@ function renderAbout(){
   '<p><b>上榜数</b>：在 '+M.N+' 个榜单里出现在几个，点阵图直观看覆盖广度。<br>' +
   '<b>热度分</b>：按各榜权重（同花顺24小时 40%、东方财富 40%、同花顺1小时 10%、雪球 10%）与名次位置加权求和后归一化到 0–100。<br>' +
   '<b>共识度</b>：由各榜名次标准差反推，100 表示各站给的位次几乎一致（真热度），数值低说明平台分歧大。<br>' +
-  '<b>涨停 / 跌停</b>：任一源涨幅 ≥9.8%（≤-9.8%）即标记，避免中位数把涨跌停抹平。</p>' +
+  '<b>涨停 / 跌停</b>：按板块幅度判断。主板约 10%，主板 ST 约 5%，创业板 / 科创板约 20%，北交所约 30%。任一源达到对应阈值即标记，避免中位数把涨跌停抹平。</p>' +
   '<h4>刷新机制</h4>' +
   '<p>当天页面每 5 分钟尝试重新读取同目录的 <code>data.json</code>，右上「刷新」可手动触发。这个文件由 <code>fetch_hots.py</code> 生成，同时按天覆盖写入 <code>history/YYYY-MM-DD/data.json</code>。切换到历史日期时，页面只读取对应日期的历史快照。<br>' +
-  '浏览器不允许直接跨域调用同花顺/东财/雪球的接口，所以抓取必须由脚本在服务端或本地完成。持续更新请运行 <code>py -3 fetch_hots.py --loop</code>。人气榜源站不提供回看，历史只能来自当天已经保存的快照。</p>' +
+  '浏览器不允许直接跨域调用同花顺/东财/雪球的接口，所以抓取必须由脚本在服务端或本地完成。持续更新请运行 <code>py -3 fetch_all.py --loop</code>。人气榜源站不提供回看，历史只能来自当天已经保存的快照。</p>' +
   '<h4>几个可以直接用的看法</h4>' +
   '<ul>' +
   '<li><b>多榜共振</b>：上榜数接近满格且共识度高 —— 多个平台同时关注，不是单一站点的情绪。</li>' +
@@ -515,17 +558,18 @@ function render(){
     renderSnap();
     return;
   }
+  syncToolbar();
   if(S.tab==='comp'){
-    const rows = sortArr(applyFilter(M.all.slice()));
+    const rows = currentStockRows();
     html = renderStockTable(rows); hint = '共 '+rows.length+' 只';
   }else if(S.tab==='reson'){
-    const rows = sortArr(applyFilter(M.all.filter(x=>x.appear>=Math.max(2,M.N-1))));
+    const rows = currentStockRows();
     html = renderStockTable(rows); hint = '≥'+Math.max(2,M.N-1)+' 榜共振 '+rows.length+' 只';
   }else if(S.tab==='diverge'){
-    const rows = sortArr(applyFilter(M.all.filter(x=>x.appear>=2)));
+    const rows = currentStockRows();
     html = renderStockTable(rows); hint = '≥2 榜 · 按分歧度排序 '+rows.length+' 只';
   }else if(S.tab==='plate'){
-    html = renderPlate(); hint = '同花顺概念热度 '+M.plates.length+' 个';
+    html = renderPlate(); hint = '同花顺概念热度 '+plateRows().length+' 个';
   }else if(S.tab==='each'){
     html = renderEach(); hint = '单榜全量名次';
   }else{
@@ -539,6 +583,11 @@ function render(){
     }));
   }
   renderSnap();
+}
+
+function syncToolbar(){
+  const show = S.tab!=='plate' && S.tab!=='about';
+  document.querySelectorAll('.fbtn[data-f]').forEach(b=>{ b.style.display = show ? '' : 'none'; });
 }
 
 const tabsEl = document.getElementById('tabs');
@@ -561,7 +610,11 @@ document.querySelectorAll('.fbtn[data-f]').forEach(b=>{
     render();
   });
 });
-document.getElementById('q').addEventListener('input', e=>{ S.q = e.target.value.trim(); render(); });
+let searchTimer = null;
+document.getElementById('q').addEventListener('input', e=>{
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(()=>{ S.q = e.target.value.trim(); render(); }, 160);
+});
 document.getElementById('csv').addEventListener('click', exportCSV);
 
 viewEl.addEventListener('click', e=>{
@@ -607,6 +660,7 @@ function setLoading(on){
   btn.classList.toggle('loading', on);
   btn.disabled = on;
   document.getElementById('refreshTxt').textContent = on ? '刷新中' : '刷新';
+  document.getElementById('datePicker').disabled = on;
 }
 
 async function refresh(manual){
@@ -617,8 +671,10 @@ async function refresh(manual){
   S.loading = false; setLoading(false);
   if(data){
     RAW = data;
-    S.open.clear();
-    compute(); renderStats(); render();
+    compute();
+    const alive = new Set(M.all.map(x=>x.code));
+    [...S.open].forEach(code=>{ if(!alive.has(code)) S.open.delete(code); });
+    renderStats(); render();
     S.lastLive = new Date().toTimeString().slice(0,8);
     S.liveOK = true;
     renderSnap();
@@ -674,21 +730,32 @@ document.getElementById('autoBtn').addEventListener('click', ()=>{
     S.pickDate = v;
     S.pickToday = (v === todayPretty());
     S.liveOK = false;
+    S.open.clear();
     refresh(true);
     tick();
   });
 })();
 
+function csvCell(v){
+  let s = String(v == null ? '' : v);
+  if(/^[=+\-@]/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g,'""') + '"';
+}
 function exportCSV(){
   let head, rows;
+  if(S.tab==='about'){
+    toast('说明页没有可导出的表格', 'err');
+    return;
+  }
   if(S.tab==='plate'){
     head=['板块','板块涨幅','热度标记','热榜名次'];
-    rows=M.plates.map(p=>[p.name,fmtPct(p.pct),p.hot,p.rank]);
+    rows=plateRows().map(p=>[p.name,fmtPct(p.pct),p.hot,p.rank]);
   }else{
+    const list = currentStockRows();
     head=['排名','代码','名称','热度分','上榜数','最佳名次','平均名次','共识度','涨跌幅','概念'];
-    rows=M.all.map((x,i)=>[i+1,x.code,x.name,x.score,x.appear,x.best,x.avg.toFixed(1),x.consensus,fmtPct(x.pct),x.concepts.join('/')]);
+    rows=list.map((x,i)=>[i+1,x.code,x.name,x.score,x.appear,x.best||'',x.avg!=null?x.avg.toFixed(1):'',x.consensus||'',fmtPct(x.pct),(x.concepts||[]).join('/')]);
   }
-  const csv='\ufeff'+[head].concat(rows).map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  const csv='\ufeff'+[head].concat(rows).map(r=>r.map(csvCell).join(',')).join('\r\n');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.download='人气榜汇总_'+S.tab+'_'+(S.pickDate || todayPretty())+'.csv';
@@ -718,12 +785,12 @@ function stockTipHTML(code){
   if(!x) return '';
   const rows = M.lists.map(L=>{
     const r = x.ranks[L.key];
-    if(r==null) return '<div class="tr miss"><span>'+L.name+'</span><span>未上榜</span></div>';
+    if(r==null) return '<div class="tr miss"><span>'+esc(L.name)+'</span><span>未上榜</span></div>';
     const meta = x.meta[L.key] || {};
     const chg = (meta.chg!=null && meta.chg!==0) ? ' ('+(meta.chg>0?'+':'')+meta.chg+')' : '';
-    return '<div class="tr"><span>'+L.name+'</span><span>第 '+r+' 名'+chg+'</span></div>';
+    return '<div class="tr"><span>'+esc(L.name)+'</span><span>第 '+r+' 名'+chg+'</span></div>';
   }).join('');
-  return '<div class="h">'+x.name+' <span class="m">'+x.code+'</span></div>' +
+  return '<div class="h">'+esc(x.name)+' <span class="m">'+esc(x.code)+'</span></div>' +
     '<div class="m">上榜 '+x.appear+'/'+M.N+' · 热度分 '+x.score.toFixed(1)+' · 共识度 '+x.consensus+'</div>' + rows;
 }
 document.addEventListener('mousemove', ev=>{
