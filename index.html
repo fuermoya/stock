@@ -238,11 +238,10 @@ function esc(s){
 function codeDigits(code){
   return String(code || '').toUpperCase().replace(/^(SH|SZ|BJ)/, '');
 }
-function limitThreshold(code, name){
+function limitThreshold(code){
   const c = codeDigits(code);
   if(String(code || '').toUpperCase().startsWith('BJ') || /^(43|83|87|88|920)/.test(c)) return 29.8;
   if(/^(300|301|688|689)/.test(c)) return 19.8;
-  if(/ST/i.test(name || '')) return 4.8;
   return 9.8;
 }
 function parsePct(v){
@@ -309,7 +308,7 @@ function compute(){
   const maxRaw = Math.max.apply(null, all.map(x=>x.raw).concat([0])) || 1;
   all.forEach(x=>{
     x.score = Math.round(x.raw/maxRaw*1000)/10;
-    const th = limitThreshold(x.code, x.name);
+    const th = limitThreshold(x.code);
     x.limit = (x.pct!=null && x.pct>=th) || (x.pctMax!=null && x.pctMax>=th);
     x.floor = (x.pct!=null && x.pct<=-th) || (x.pctMin!=null && x.pctMin<=-th);
   });
@@ -464,7 +463,7 @@ function eachRows(){
   const rows = L.items.map(it=>{
     const s = M.all.find(a=>a.code===it.code);
     if(s) return Object.assign({}, s, {rank:it.rank, pct:it.pct});
-    const th = limitThreshold(it.code, it.name);
+    const th = limitThreshold(it.code);
     return {
       rank:it.rank, code:it.code, name:it.name, pct:it.pct, appear:0, best:null, avg:null,
       score:0, ranks:{}, pcts:{}, meta:{}, concepts:it.concepts||[],
@@ -536,7 +535,7 @@ function renderAbout(){
   '<p><b>上榜数</b>：在 '+M.N+' 个榜单里出现在几个，点阵图直观看覆盖广度。<br>' +
   '<b>热度分</b>：按各榜权重（同花顺24小时 40%、东方财富 40%、同花顺1小时 10%、雪球 10%）与名次位置加权求和后归一化到 0–100。<br>' +
   '<b>共识度</b>：由各榜名次标准差反推，100 表示各站给的位次几乎一致（真热度），数值低说明平台分歧大。<br>' +
-  '<b>涨停 / 跌停</b>：按板块幅度判断。主板约 10%，主板 ST 约 5%，创业板 / 科创板约 20%，北交所约 30%。任一源达到对应阈值即标记，避免中位数把涨跌停抹平。</p>' +
+  '<b>涨停 / 跌停</b>：按板块幅度判断。沪深主板（含 ST / *ST）约 10%，创业板 / 科创板（含 ST / *ST）约 20%，北交所（含风险警示）约 30%。任一源达到对应阈值即标记，避免中位数把涨跌停抹平。</p>' +
   '<h4>刷新机制</h4>' +
   '<p>当天页面每 5 分钟尝试重新读取同目录的 <code>data.json</code>，右上「刷新」可手动触发。这个文件由 <code>fetch_hots.py</code> 生成，同时按天覆盖写入 <code>history/YYYY-MM-DD/data.json</code>。切换到历史日期时，页面只读取对应日期的历史快照。<br>' +
   '浏览器不允许直接跨域调用同花顺/东财/雪球的接口，所以抓取必须由脚本在服务端或本地完成。持续更新请运行 <code>py -3 fetch_all.py --loop</code>。人气榜源站不提供回看，历史只能来自当天已经保存的快照。</p>' +
